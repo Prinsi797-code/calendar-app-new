@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DrawerActions } from '@react-navigation/native';
 import * as Sentry from '@sentry/react-native';
@@ -7,18 +7,17 @@ import { useNavigation, useRouter } from 'expo-router';
 import { Drawer } from 'expo-router/drawer';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Image, InteractionManager, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View, } from 'react-native';
+import { ActivityIndicator, AppState, AppStateStatus, Image, InteractionManager, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { AdEventType } from 'react-native-google-mobile-ads';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 import AdsManager from '../services/adsManager';
 import LocationService from '../services/LocationService';
 import NotificationService from '../services/NotificationService';
-
 import OnboardingService from '../services/OnboardingService';
+import PurchaseManager from '../services/purchaseManager';
 import { initializeI18n } from '../utils/i18n';
 
-// ✅ Initialize Sentry - Only in Production
+// Initialize Sentry - Only in Production
 Sentry.init({
   dsn: 'https://79dc55677e30fe9622e115bdd4dc8daf@o4510616236589056.ingest.us.sentry.io/4510616245174272',
   enabled: !__DEV__,
@@ -41,15 +40,15 @@ const logError = (error: any, context?: string) => {
 function SplashScreen({ onComplete, skipAd = false }: { onComplete: () => void; skipAd?: boolean }) {
   const { colors } = useTheme();
   const [adStatus, setAdStatus] = useState('Initializing...');
-  const adClosedRef = React.useRef(false); // ✅ Track if ad was closed
-  const completedRef = useRef(false); // ✅ Prevent multiple onComplete calls
+  const completedRef = useRef(false);
 
   useEffect(() => {
     const loadAndShowAd = async () => {
       try {
-        console.log('🎬 Splash Screen: Initializing ads...');
+        console.log('Splash Screen: Initializing ads...');
         setAdStatus('Loading ads...');
 
+        //Skip ad if opened from notification
         if (skipAd) {
           console.log('⏭️ Skipping splash ad (opened from notification)');
           if (!completedRef.current) {
@@ -59,14 +58,29 @@ function SplashScreen({ onComplete, skipAd = false }: { onComplete: () => void; 
           return;
         }
 
-        // await AdsManager.initializeAds();
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        // ✅ PREMIUM CHECK — premium hai to splash ad skip karo
+        const premiumStatus = await PurchaseManager.isPremium();
+        if (premiumStatus) {
+          console.log('✅ User is premium — splash ad skipped');
+          setAdStatus('Premium user');
+          if (!completedRef.current) {
+            completedRef.current = true;
+            setTimeout(onComplete, 100);
+          }
+          return;
+        }
+
+
+        //Initialize ads and wait for config to load
+        await AdsManager.initializeAds();
+        await new Promise(resolve => setTimeout(resolve, 2000));
 
         const config = AdsManager.getConfig();
-        console.log('📋 Splash config:', config?.splash_screen);
+        console.log('Splash config:', config?.splash_screen);
+        console.log('Floor config:', config?.floor_inter);
 
         if (!config) {
-          console.log('⚠️ No config loaded');
+          console.log('No config loaded');
           setAdStatus('No config');
           if (!completedRef.current) {
             completedRef.current = true;
@@ -77,8 +91,9 @@ function SplashScreen({ onComplete, skipAd = false }: { onComplete: () => void; 
 
         const splashConfig = config.splash_screen;
 
-        if (!splashConfig?.show_ads) {
-          console.log('⏭️ Splash ads disabled');
+        //Check if splash ads are enabled (inter_ads_flag > 0)
+        if (!splashConfig || splashConfig.inter_ads_flag === 0) {
+          console.log('Splash ads disabled (flag = 0)');
           setAdStatus('Ads disabled');
           if (!completedRef.current) {
             completedRef.current = true;
@@ -86,143 +101,35 @@ function SplashScreen({ onComplete, skipAd = false }: { onComplete: () => void; 
           }
           return;
         }
+        console.log('Splash ads enabled with flag:', splashConfig.inter_ads_flag);
+        setAdStatus('Loading Splash Ad...');
 
-        console.log('🎯 Splash ads enabled with type:', splashConfig.ad_type);
-        if (splashConfig.ad_type === 'app_open') {
-          setAdStatus('Loading App Open Ad...');
+        //Try to show splash ad (it will handle floor_inter priority internally)
+        const shown = await AdsManager.showSplashAd();
+
+        if (shown) {
+          console.log('Splash ad shown successfully');
+          setAdStatus('Ad shown - Please close to continue');
+
           await new Promise(resolve => setTimeout(resolve, 1000));
-
-          console.log('📱 Showing App Open Ad...');
-          const shown = await AdsManager.showAppOpenAd();
-
-          if (shown) {
-            console.log('✅ App Open Ad shown - waiting for user to close...');
-            setAdStatus('Ad shown - Please close to continue');
-            // App Open Ads auto-close, so wait a bit then complete
-            await new Promise(resolve => setTimeout(resolve, 2000));
-          } else {
-            console.log('⏭️ App Open Ad not shown');
-            setAdStatus('Ad not available');
-          }
-
-          if (!completedRef.current) {
-            completedRef.current = true;
-            onComplete();
-          }
-
+        } else {
+          console.log('Splash ad not shown (frequency limit or ad not available)');
+          setAdStatus('Ad not available');
         }
-        // ✅ INTERSTITIAL AD
-        else if (splashConfig.ad_type === 'interstitial') {
-          setAdStatus('Loading Interstitial Ad...');
 
-          // ✅ Setup close listener BEFORE showing
-          const listenerPromise = new Promise<void>((resolve) => {
-            const checkInterval = setInterval(() => {
-              const interstitialAd = AdsManager.getInterstitialAd();
-
-              if (interstitialAd) {
-                clearInterval(checkInterval);
-                console.log('✅ Got interstitial ad instance, attaching listeners...');
-
-                const closedListener = interstitialAd.addAdEventListener(
-                  AdEventType.CLOSED,
-                  () => {
-                    console.log('✅ USER CLOSED THE AD!');
-                    adClosedRef.current = true;
-                    setAdStatus('Ad closed - Loading app...');
-
-                    // Cleanup listeners
-                    if (closedListener) closedListener();
-                    if (errorListener) errorListener();
-
-                    // Reset ad state
-                    (AdsManager as any).isShowingAd = false;
-                    (AdsManager as any).isInterstitialLoaded = false;
-
-                    // ✅ Complete splash ONLY ONCE
-                    if (!completedRef.current) {
-                      completedRef.current = true;
-                      console.log('🎬 Calling onComplete after ad closed');
-                      setTimeout(onComplete, 300);
-                    }
-
-                    resolve();
-                  }
-                );
-
-                // ✅ ERROR listener
-                const errorListener = interstitialAd.addAdEventListener(
-                  AdEventType.ERROR,
-                  (error: any) => {
-                    console.log('❌ Interstitial Ad Error:', error);
-
-                    // Cleanup listeners
-                    if (closedListener) closedListener();
-                    if (errorListener) errorListener();
-
-                    // On error, proceed without ad
-                    if (!completedRef.current) {
-                      completedRef.current = true;
-                      setTimeout(onComplete, 300);
-                    }
-                    resolve();
-                  }
-                );
-              }
-            }, 100);
-
-            // Timeout after 10 seconds
-            setTimeout(() => {
-              clearInterval(checkInterval);
-              if (!adClosedRef.current && !completedRef.current) {
-                console.log('⏭️ Ad listener setup timeout');
-                completedRef.current = true;
-                onComplete();
-                resolve();
-              }
-            }, 10000);
-          });
-
-          // Wait for ad to load (max 3 seconds)
-          console.log('⏳ Waiting for ad to be ready...');
-          let attempts = 0;
-          while (!AdsManager.isInterstitialReady() && attempts < 30) {
-            await new Promise(resolve => setTimeout(resolve, 100));
-            attempts++;
-          }
-
-          if (AdsManager.isInterstitialReady()) {
-            console.log('✅ Interstitial ready! Showing ad...');
-            setAdStatus('Showing ad - Please wait...');
-
-            try {
-              await AdsManager.showInterstitialAd('splash_to_language');
-              console.log('🎬 Ad display command executed - waiting for user to close...');
-
-              // ✅ CRITICAL: Wait for the ad to be closed by user
-              await listenerPromise;
-
-            } catch (error) {
-              console.log('❌ Error showing ad:', error);
-              setAdStatus('Ad show failed');
-              if (!completedRef.current) {
-                completedRef.current = true;
-                setTimeout(onComplete, 500);
-              }
-            }
-          } else {
-            console.log('⏭️ Ad not loaded in time, continuing...');
-            setAdStatus('Ad timeout');
-            if (!completedRef.current) {
-              completedRef.current = true;
-              setTimeout(onComplete, 500);
-            }
-          }
+        // Complete splash screen
+        if (!completedRef.current) {
+          completedRef.current = true;
+          console.log('Splash screen complete - navigating to app');
+          onComplete();
         }
 
       } catch (error) {
-        console.error('❌ Error in splash ad flow:', error);
+        console.error('Error in splash ad flow:', error);
+        logError(error, 'Splash Screen Ad Error');
         setAdStatus('Ad error');
+
+        // Continue even if ad fails
         if (!completedRef.current) {
           completedRef.current = true;
           setTimeout(onComplete, 500);
@@ -265,7 +172,6 @@ function SplashScreen({ onComplete, skipAd = false }: { onComplete: () => void; 
     </View>
   );
 }
-
 function DrawerNavigator() {
   const { colors } = useTheme();
   const router = useRouter();
@@ -373,7 +279,6 @@ function DrawerNavigator() {
           }
           break;
         case 'festival':
-          // Handle festival notifications separately
           const eventsDataForFestival = await AsyncStorage.getItem('events');
           if (eventsDataForFestival) {
             const events = JSON.parse(eventsDataForFestival);
@@ -455,7 +360,7 @@ function DrawerNavigator() {
 
   useEffect(() => {
     if (initStartedRef.current) {
-      console.log('⚠️ Initialization already started, skipping...');
+      console.log('Initialization already started, skipping...');
       return;
     }
     initStartedRef.current = true;
@@ -464,42 +369,68 @@ function DrawerNavigator() {
       try {
         console.log('🚀 Starting app initialization...');
 
-        // ✅ Initialize ads and i18n ONCE
-        await AdsManager.initializeAds();
-        await initializeI18n();
-        console.log('✅ Ads and i18n ready');
+        // ✅ PREMIUM CHECK — pehle hi check karo
+        await PurchaseManager.initialize();
+        const premiumStatus = await PurchaseManager.checkAndRestorePremium();
+        console.log('👑 Premium status on app start:', premiumStatus);
 
-        // Check for notification launch
+
+        // Check for notification launch FIRST (before loading ads)
         const lastNotification = await NotificationService.getLastNotificationResponse();
-        if (lastNotification) {
+        const isFromNotification = !!lastNotification;
+
+        if (isFromNotification) {
           const notificationData = lastNotification.notification.request.content.data;
-          console.log('🔔 App opened from notification:', notificationData);
+          console.log('App opened from notification:', notificationData);
+
+          // Initialize ads WITHOUT loading floor_inter
+          console.log('Skipping floor_inter load (notification open)');
+          if (!premiumStatus) {
+            await AdsManager.initializeAdsWithoutFloorInter();
+          }
+          await initializeI18n();
+
+          console.log('Ads (without floor_inter) and i18n ready');
 
           const routeData = await getNotificationRouteData(notificationData);
           if (routeData) {
-            console.log('Setting initial route:', routeData.pathname);
+            console.log('Setting initial route from notification:', routeData.pathname);
             setInitialRoute(routeData);
             setOpenedFromNotification(true);
 
-            const AdsManagerClass = AdsManager.constructor as any;
-            AdsManagerClass.setSkipNextAppOpenAd(true);
+            console.log('Skipping splash ad (opened from notification)');
             setShowSplashAd(false);
             setIsReady(true);
             return;
           }
         }
 
+        // Normal app launch - load ALL ads including floor_inter
+        // console.log('Normal app launch - loading all ads');
+        // await AdsManager.initializeAds();
+        // await initializeI18n();
+        // console.log('Ads and i18n ready');
+
+        // ✅ Premium nahi hai tabhi ads load karo
+        if (!premiumStatus) {
+          console.log('Normal launch - loading ads');
+          await AdsManager.initializeAds();
+        } else {
+          console.log('✅ Premium user — ads not initialized');
+        }
+        await initializeI18n();
+
         // Check onboarding status
         const completed = await OnboardingService.isOnboardingCompleted();
-        console.log('📋 Onboarding completed:', completed);
+        console.log('Onboarding completed:', completed);
 
         if (!completed) {
-          console.log('👤 First time user - Will show language screen');
+          console.log('First time user - Will show language screen');
           setShouldShowLanguage(true);
 
           try {
             const country = await LocationService.fetchAndSaveUserCountry();
-            console.log('🌍 Country detected:', country || 'Using default');
+            console.log('Country detected:', country || 'Using default');
           } catch (error) {
             console.error('Country detection failed:', error);
           }
@@ -508,15 +439,14 @@ function DrawerNavigator() {
           return;
         }
 
-        // Regular app launch
         try {
           const country = await LocationService.fetchAndSaveUserCountry();
-          console.log('🌍 Country detected:', country || 'Using default');
+          console.log('Country detected:', country || 'Using default');
         } catch (error) {
           console.error('Country detection failed:', error);
         }
 
-        console.log('✅ App initialization complete');
+        console.log('App initialization complete - will show splash ad');
         setIsReady(true);
 
       } catch (error) {
@@ -526,16 +456,45 @@ function DrawerNavigator() {
     };
 
     initializeApp();
-  }, []); // ✅ Empty dependency array
+  }, []);
+
+  // App background → foreground detect karo
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', async (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        console.log('App came to foreground');
+
+        // Agar notification se aaya tha to skip
+        if (openedFromNotification) {
+          console.log('⏭️ Skipping main screen ad (notification open)');
+          return;
+        }
+
+        // Premium check
+        const premiumStatus = await PurchaseManager.isPremium();
+        if (premiumStatus) {
+          console.log('✅ Premium user - skipping main screen ad');
+          return;
+        }
+
+        // Main screen ad dikhao
+        await AdsManager.showMainScreenAd();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [openedFromNotification]);
 
   const handleSplashComplete = () => {
-    console.log('🎬 Splash complete - User dismissed ad or ad finished');
+    console.log('Splash complete');
     setShowSplashAd(false);
+    // Normal launch ke baad main screen ad ke liye load karo
+    AdsManager.loadMainScreenInterstitialAd();
   };
 
   useEffect(() => {
     if (isReady && !showSplashAd && openedFromNotification && initialRoute) {
-      console.log('🔔 Navigating to notification details');
+      console.log('Navigating to notification details:', initialRoute.pathname);
       setTimeout(() => {
         router.replace(initialRoute);
       }, 100);
@@ -561,19 +520,21 @@ function DrawerNavigator() {
     return () => subscription.remove();
   }, []);
 
+  // Navigate to language screen for first-time users
   useEffect(() => {
     if (isReady && !showSplashAd && shouldShowLanguage && !openedFromNotification) {
-      console.log('🌐 Navigating to language screen');
+      console.log('🌐 Navigating to language screen (first time user)');
       requestAnimationFrame(() => {
         router.replace('/language');
       });
     }
   }, [isReady, showSplashAd, shouldShowLanguage, router, openedFromNotification]);
 
-  // 🔥 CRITICAL: Don't render drawer until splash is COMPLETELY done
+  // CRITICAL: Don't render drawer until splash is COMPLETELY done
   if (!isReady || showSplashAd) {
-    console.log('⏳ Showing splash...', { isReady, showSplashAd });
+    console.log('⏳ Showing splash...', { isReady, showSplashAd, openedFromNotification });
 
+    // If opened from notification and splash is skipped, show loading
     if (openedFromNotification && !showSplashAd) {
       return (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
@@ -582,10 +543,11 @@ function DrawerNavigator() {
       );
     }
 
+    // Show splash screen (will skip ad if openedFromNotification is true)
     return <SplashScreen onComplete={handleSplashComplete} skipAd={openedFromNotification} />;
   }
 
-  console.log('✅ Rendering main app - Splash fully dismissed');
+  console.log('Rendering main app - Splash fully dismissed');
 
   return (
     <Drawer
@@ -599,7 +561,8 @@ function DrawerNavigator() {
         headerShown: false,
         swipeEnabled: isDrawerEnabledForRoute(currentRouteName),
       }}
-    >      <Drawer.Screen
+    >
+      <Drawer.Screen
         name="(tabs)"
         options={{
           drawerLabel: 'Calendar',
@@ -655,6 +618,8 @@ function DrawerNavigator() {
     </Drawer>
   );
 }
+
+
 
 function CustomHeader() {
   const navigation = useNavigation();
@@ -725,6 +690,17 @@ function CustomHeader() {
         </Text>
       </View>
       <View style={styles.rightIcons}>
+        <TouchableOpacity
+          onPress={() => router.push('/PremiumScreen')}
+          style={styles.premiumButton}
+        >
+          <View style={[styles.premiumBadge]}>
+            {/* <image>crown 1.png */}
+            {/* <Image source={require('../assets/icons/crown1.png')} style={styles.primiIconImage} resizeMode="contain"/> */}
+            <Ionicons name="diamond" size={24} color="#FF5252" />
+          </View>
+        </TouchableOpacity>
+
         <TouchableOpacity
           style={styles.iconButton}
           onPress={() => router.push('/search')}
@@ -842,7 +818,7 @@ function DrawerContent({ navigation }: any) {
   const today = new Date();
   const currentDate = today.getDate() < 10 ? `0${today.getDate()}` : today.getDate();
   const currentDay = today.toLocaleDateString("en-US", { weekday: "long" });
-  const [openedFromNotification, setOpenedFromNotification] = useState(false); // ✅ New state
+  const [openedFromNotification, setOpenedFromNotification] = useState(false);
   const currentMonthName = today.toLocaleDateString("en-US", { month: "long" });
   const { t } = useTranslation();
   const months = [
@@ -1064,6 +1040,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingTop: 60,
   },
+  premiumButton: { padding: 2 },
+  premiumBadge: {
+    width: 34, height: 34, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+    // borderWidth: 1, borderColor: '#FFE0B2',
+  },
   menuButton: {
     padding: 8,
   },
@@ -1178,6 +1160,11 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     marginRight: 12,
+  },
+  primiIconImage: {
+    width: 35,
+    height: 35,
+    // marginRight: 12,
   },
   menuIconText: {
     fontSize: 24,

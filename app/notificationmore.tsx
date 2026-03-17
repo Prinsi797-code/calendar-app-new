@@ -34,15 +34,24 @@ export default function NotificationMore() {
   } | null>(null);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
+    const config = AdsManager.getBannerConfig('setting');
+    console.log('Notification screen banner config:', config);
     setBannerConfig(config);
   }, []);
 
   const handleBackPress = async () => {
-    await AdsManager.showBackButtonAd('notificationmore');
-    if (searchParams?.from === "/notificationmore") {
-      router.replace("/settings");
+    console.log('Notification screen back button pressed');
+
+    console.log('Attempting to show notification back ad...');
+    const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+
+    if (adShown) {
+      console.log('Notification back ad shown, navigating after ad closes');
+      setTimeout(() => {
+        router.replace("/settings");
+      }, 500);
     } else {
+      console.log('Notification back ad not shown, navigating immediately');
       router.replace("/settings");
     }
   };

@@ -22,6 +22,7 @@ import {
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import NotificationService from '../../services/NotificationService';
+import PurchaseManager from '../../services/purchaseManager';
 
 interface Diary {
     id: string;
@@ -48,7 +49,7 @@ export default function DiaryDetailsScreen() {
     } | null>(null);
 
     useEffect(() => {
-        const config = AdsManager.getBannerConfig('home');
+        const config = AdsManager.getBannerConfig('event');
         setBannerConfig(config);
     }, []);
 
@@ -185,19 +186,24 @@ export default function DiaryDetailsScreen() {
     //     }
     // };
 
-    // const handleBackPressAlt = async () => {
-    //     if (router.canGoBack()) {
-    //         router.back();
-    //     } else {
-    //         // Only use push if there's no history
-    //         router.push("/diary");
-    //     }
-    // };
-
     const handleBackPress = async () => {
-        if (searchParams?.from === "/diaryDetails") {
-            router.replace("/diary");
-        } else {
+        try {
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (isPremium) {
+                console.log('👑 Premium user — skipping cancel ad');
+                router.replace("/diary");
+                return;
+            } else {
+                console.log('Diary detail back pressed, attempting to show ad...');
+                const adShown = await AdsManager.showDetailScreenInterstitialAd('Diarydetailback');
+                if (adShown) {
+                    console.log('Diary detail back ad shown, navigating after ad closes');
+                }
+                router.replace("/diary");
+            }
+        } catch (error) {
+            console.error("Back press error:", error);
             router.replace("/diary");
         }
     };

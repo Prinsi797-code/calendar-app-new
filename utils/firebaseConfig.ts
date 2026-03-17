@@ -5,31 +5,30 @@ import {
   getFirestore,
 } from "firebase/firestore";
 
-//test data
-// const firebaseConfig = {
-//   apiKey: "AIzaSyD_olYPaEJtCmcBO25aNPGKbDtqAe3JI3k",
-//   authDomain: "comment-picker-bebc8.firebaseapp.com",
-//   projectId: "comment-picker-bebc8",
-//   storageBucket: "comment-picker-bebc8.firebasestorage.app",
-//   messagingSenderId: "478577646572",
-//   appId: "1:478577646572:web:366cc297cc99e3b894fec9",
-//   measurementId: "G-TR7W5HQNCP"
-// };
-
-// live data
 const firebaseConfig = {
-  apiKey: "AIzaSyDhGSoOjfoCWsjqeTvUM6nPC7KeFQgZVVE",
-  authDomain: "calendar-bbfff.firebaseapp.com",
-  projectId: "calendar-bbfff",
-  storageBucket: "calendar-bbfff.firebasestorage.app",
-  messagingSenderId: "629886363030",
-  appId: "1:629886363030:web:d931d17bd93c00403129b7",
-  measurementId: "G-GTQS9HQZ12"
+  apiKey: "AIzaSyAuipJ1dswsNBCx8BzIvuJRkzeYRBozJzQ",
+  authDomain: "calendar-app-5fa21.firebaseapp.com",
+  projectId: "calendar-app-5fa21",
+  storageBucket: "calendar-app-5fa21.firebasestorage.app",
+  messagingSenderId: "851596816426",
+  appId: "1:851596816426:web:c1b6272b529dabab8bd353",
+  measurementId: "G-PBBYVBKL6D"
 };
 
+// live data
+// const firebaseConfig = {
+//   apiKey: "AIzaSyBvCx7x8KR_avnavFvb-E-jMrA1_E8hsEo",
+//   authDomain: "calendar-app-ba9d6.firebaseapp.com",
+//   projectId: "calendar-app-ba9d6",
+//   storageBucket: "calendar-app-ba9d6.firebasestorage.app",
+//   messagingSenderId: "557672501111",
+//   appId: "1:557672501111:web:7f5c9952b3fa3fd9849b72",
+//   measurementId: "G-PSLGEMZW9G"
+// };
 
 // Initialize Firebase Only Once
 let app;
+
 if (!getApps().length) {
   app = initializeApp(firebaseConfig);
 }

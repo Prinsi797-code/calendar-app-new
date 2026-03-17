@@ -40,6 +40,11 @@ export default function DiaryScreen() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const pulseAnim = useRef(new Animated.Value(0)).current;
+  const [bannerConfig, setBannerConfig] = useState<{
+    show: boolean;
+    id: string;
+    position: string;
+  } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -389,7 +394,7 @@ export default function DiaryScreen() {
             </View>
           </ScrollView>
 
-          <View style={{ position: "absolute", right: 16, bottom: 80 }}>
+          <View style={{ position: "absolute", right: 25, bottom: 120 }}>
             {/* PULSE RING */}
             <Animated.View
               style={[
@@ -416,6 +421,12 @@ export default function DiaryScreen() {
 }
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  stickyAdContainer: {
+    bottom: 0,
+    marginTop: 20,
+    width: '100%',
+    alignItems: 'center',
+  },
   fullScreenContainer: { flex: 1 },
   scrollView: { flex: 1, paddingHorizontal: 16 },
   header: { fontSize: 20, fontWeight: 'bold', marginTop: 16, marginBottom: 20, marginHorizontal: 16 },

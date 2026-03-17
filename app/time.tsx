@@ -35,7 +35,8 @@ export default function TimeFormatSettings() {
   } | null>(null);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
+    const config = AdsManager.getBannerConfig('setting');
+    console.log('Time format screen banner config:', config);
     setBannerConfig(config);
   }, []);
 
@@ -45,10 +46,10 @@ export default function TimeFormatSettings() {
       if (nextAppState === 'active') {
         const manualSetting = await AsyncStorage.getItem('user_manual_24hour_override');
         if (manualSetting === null) {
-          console.log('🔄 App became active - rechecking SYSTEM settings...');
+          console.log('App became active - rechecking SYSTEM settings...');
           setTimeout(detectTimeFormat, 300);
         } else {
-          console.log('🔒 Manual override active - keeping user preference');
+          console.log('Manual override active - keeping user preference');
         }
       }
     });
@@ -62,41 +63,41 @@ export default function TimeFormatSettings() {
       const locales = Localization.getLocales();
       const deviceLocale = locales[0]?.languageTag || 'en-US';
       setUserLocale(deviceLocale);
-      
-      console.log('🌍 Device Locale:', deviceLocale);
+
+      console.log('Device Locale:', deviceLocale);
       const manualSetting = await AsyncStorage.getItem('user_manual_24hour_override');
-      
+
       if (manualSetting !== null) {
         const prefers24 = manualSetting === 'true';
         setIs24Hour(prefers24);
         setHasManualOverride(true);
-        console.log('✅ Using MANUAL override:', prefers24 ? '24-hour' : '12-hour');
+        console.log('Using MANUAL override:', prefers24 ? '24-hour' : '12-hour');
         return;
       }
 
       setHasManualOverride(false);
       let systemUses24Hour = false;
-      
+
       if (Localization.use24hourClock !== undefined && Localization.use24hourClock !== null) {
         systemUses24Hour = Localization.use24hourClock;
-        console.log('✅ System Setting (use24hourClock):', systemUses24Hour ? '24-hour' : '12-hour');
+        console.log('System Setting (use24hourClock):', systemUses24Hour ? '24-hour' : '12-hour');
       } else {
         const testTime = new Date(2000, 0, 1, 13, 0, 0);
-        
+
         const systemFormat = testTime.toLocaleTimeString(deviceLocale, {
           hour: 'numeric',
           minute: '2-digit'
         });
-        
+
         systemUses24Hour = !systemFormat.match(/AM|PM|am|pm/);
-        console.log('✅ System format test:', systemFormat, '→', systemUses24Hour ? '24-hour' : '12-hour');
+        console.log('System format test:', systemFormat, '→', systemUses24Hour ? '24-hour' : '12-hour');
       }
-      
+
       setIs24Hour(systemUses24Hour);
-      console.log('⏰ Final Format (SYSTEM):', systemUses24Hour ? '24-hour ✅' : '12-hour ✅');
-      
+      console.log('Final Format (SYSTEM):', systemUses24Hour ? '24-hour ✅' : '12-hour ✅');
+
     } catch (error) {
-      console.error('❌ Time format detection error:', error);
+      console.error('Time format detection error:', error);
       setUserLocale('en-US');
       setIs24Hour(false);
       setHasManualOverride(false);
@@ -107,18 +108,18 @@ export default function TimeFormatSettings() {
     const newValue = !is24Hour;
     setIs24Hour(newValue);
     setHasManualOverride(true);
-    
+
     try {
       await AsyncStorage.setItem('user_manual_24hour_override', newValue.toString());
-      console.log('✅ Manual override saved:', newValue ? '24-hour' : '12-hour');
-      
+      console.log('Manual override saved:', newValue ? '24-hour' : '12-hour');
+
       Alert.alert(
         t("success"),
         `${t("time_format_changed")} ${newValue ? '24-hour' : '12-hour'}`,
         [{ text: 'OK' }]
       );
     } catch (error) {
-      console.error('❌ Failed to save override:', error);
+      console.error('Failed to save override:', error);
     }
   };
 
@@ -127,7 +128,7 @@ export default function TimeFormatSettings() {
       await AsyncStorage.removeItem('user_manual_24hour_override');
       setHasManualOverride(false);
       let systemUses24Hour = false;
-      
+
       if (Localization.use24hourClock !== undefined && Localization.use24hourClock !== null) {
         systemUses24Hour = Localization.use24hourClock;
       } else {
@@ -138,17 +139,17 @@ export default function TimeFormatSettings() {
         });
         systemUses24Hour = !systemFormat.match(/AM|PM|am|pm/);
       }
-      
+
       setIs24Hour(systemUses24Hour);
-      console.log('🔄 Reset to system default:', systemUses24Hour ? '24-hour' : '12-hour');
-      
+      console.log('Reset to system default:', systemUses24Hour ? '24-hour' : '12-hour');
+
       Alert.alert(
         t("reset_successful"),
         `${t("time_format_reset")} ${systemUses24Hour ? '24-hour' : '12-hour'}`,
         [{ text: 'OK' }]
       );
     } catch (error) {
-      console.error('❌ Failed to reset:', error);
+      console.error('Failed to reset:', error);
     }
   };
 
@@ -160,14 +161,29 @@ export default function TimeFormatSettings() {
     });
   };
 
+  // const handleBackPress = async () => {
+  //     await AdsManager.showBackButtonAd('theme-mode');
+  //     if (searchParams?.from === "/theme-mode") {
+  //       router.replace("/settings");
+  //     } else {
+  //       router.replace("/settings");
+  //     }
+  //   };
+
   const handleBackPress = async () => {
-      await AdsManager.showBackButtonAd('theme-mode');
-      if (searchParams?.from === "/theme-mode") {
+    console.log('Attempting to show time format back ad...');
+    const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+
+    if (adShown) {
+      console.log('Time format back ad shown, navigating after ad closes');
+      setTimeout(() => {
         router.replace("/settings");
-      } else {
-        router.replace("/settings");
-      }
-    };
+      }, 500);
+    } else {
+      console.log('Time format back ad not shown, navigating immediately');
+      router.replace("/settings");
+    }
+  };
 
   const currentTime = formatTime(new Date());
 
@@ -231,7 +247,7 @@ export default function TimeFormatSettings() {
           </View>
 
           {hasManualOverride && (
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.resetButton, { backgroundColor: colors.background }]}
               onPress={resetToSystemDefault}
             >

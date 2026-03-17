@@ -1271,7 +1271,7 @@ export default function CalendarScreen({ navigation }: any) {
         </View>
       </ScrollView>
       {/* FAB BUTTON */}
-      <View style={{ position: "absolute", right: 16, bottom: 80 }}>
+      <View style={{ position: "absolute", right: 25, bottom: 120 }}>
         <Animated.View
           style={[
             styles.pulseRing,

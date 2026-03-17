@@ -317,13 +317,18 @@ export default function Holidays() {
   }, []);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
-    setBannerConfig(config);
-  }, []);
+      const config = AdsManager.getBannerConfig('search');
+      console.log('📋 Language screen banner config:', config);
+      setBannerConfig(config);
+    }, []);
 
   const handleBackPress = async () => {
-    await AdsManager.showBackButtonAd('language');
-    if (params?.from === "/") {
+    try {
+      console.log('Attempting to show language back ad...');
+      const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+      if (adShown) {
+        console.log('Language back ad shown, navigating after ad closes');
+      }
       router.push({
         pathname: '/',
         params: {
@@ -331,7 +336,8 @@ export default function Holidays() {
           resetToToday: 'true'
         }
       });
-    } else {
+    } catch (error) {
+      console.error("Back ad error:", error);
       router.push({
         pathname: '/',
         params: {
@@ -397,7 +403,7 @@ export default function Holidays() {
     try {
       const cachedYear = await AsyncStorage.getItem(`${CACHED_YEAR_KEY}${country}`);
       if (!cachedYear || parseInt(cachedYear) !== year) {
-        console.log(`🔄 Year changed or no cache. Need to fetch ${country} for ${year}`);
+        console.log(`Year changed or no cache. Need to fetch ${country} for ${year}`);
         return true;
       }
 
@@ -434,7 +440,7 @@ export default function Holidays() {
           .replace(CACHED_YEAR_KEY, '');
         if (!currentCountries.includes(country)) {
           await AsyncStorage.removeItem(key);
-          console.log(`🗑️ Removed cache for unselected country: ${country}`);
+          console.log(`Removed cache for unselected country: ${country}`);
         }
       }
     } catch (error) {
@@ -560,25 +566,25 @@ export default function Holidays() {
                     }
                   }
                 } catch (error) {
-                  console.error(`❌ Error scheduling cached ${holiday.name}:`, error);
+                  console.error(`Error scheduling cached ${holiday.name}:`, error);
                 }
               }
 
               if (scheduledCount > 0) {
-                console.log(`✅ Scheduled ${scheduledCount} new notifications for ${country}`);
+                console.log(`Scheduled ${scheduledCount} new notifications for ${country}`);
               }
               if (skippedCount > 0) {
-                console.log(`⏭️ Skipped ${skippedCount} already scheduled for ${country}`);
+                console.log(`Skipped ${skippedCount} already scheduled for ${country}`);
               }
 
-              console.log(`✅ Finished processing ${country} from cache`);
-              continue; 
+              console.log(`Finished processing ${country} from cache`);
+              continue;
             } else {
-              console.log(`⚠️ No cached holidays found for ${country}, will fetch from API`);
+              console.log(`No cached holidays found for ${country}, will fetch from API`);
             }
           }
 
-          console.log(`🌐 Fetching ${country} holidays from API for year ${currentYear}...`);
+          console.log(`Fetching ${country} holidays from API for year ${currentYear}...`);
           const encodedCalendarId = encodeURIComponent(calendarId);
           const API_URL =
             `https://www.googleapis.com/calendar/v3/calendars/${encodedCalendarId}/events` +
@@ -595,12 +601,12 @@ export default function Holidays() {
             const data = await res.json();
 
             if (data.error) {
-              console.error(`❌ API Error for ${country}:`, data.error);
-              continue; 
+              console.error(`API Error for ${country}:`, data.error);
+              continue;
             }
 
             if (data.items && data.items.length > 0) {
-              console.log(`✅ Found ${data.items.length} holidays for ${country} in ${currentYear}`);
+              console.log(`Found ${data.items.length} holidays for ${country} in ${currentYear}`);
 
               const formatted = data.items.map((item: any) => ({
                 date: formatDate(item.start.date, i18n.language),
@@ -610,7 +616,7 @@ export default function Holidays() {
               }));
 
               allHolidaysData.push(...formatted);
-              console.log(`✅ Added ${formatted.length} holidays for ${country} to total list`);
+              console.log(`Added ${formatted.length} holidays for ${country} to total list`);
 
               await saveCachedHolidays(country, formatted, currentYear);
               await markCountryFetched(country);
@@ -652,23 +658,23 @@ export default function Holidays() {
                     }
                   }
                 } catch (error) {
-                  console.error(`❌ Error scheduling ${item.summary}:`, error);
+                  console.error(`Error scheduling ${item.summary}:`, error);
                 }
               }
 
               if (scheduledCount > 0) {
-                console.log(`✅ Scheduled ${scheduledCount} new festival notifications for ${country}`);
+                console.log(`Scheduled ${scheduledCount} new festival notifications for ${country}`);
               }
               if (skippedCount > 0) {
-                console.log(`⏭️ Skipped ${skippedCount} already scheduled for ${country}`);
+                console.log(`Skipped ${skippedCount} already scheduled for ${country}`);
               }
             } else {
-              console.log(`⚠️ No holidays found in API response for ${country}`);
+              console.log(`No holidays found in API response for ${country}`);
             }
 
-            console.log(`✅ Finished processing ${country} from API`);
+            console.log(`Finished processing ${country} from API`);
           } catch (error) {
-            console.error(`❌ Error fetching holidays for ${country}:`, error);
+            console.error(`Error fetching holidays for ${country}:`, error);
           }
         }
 
@@ -685,10 +691,10 @@ export default function Holidays() {
         if (allHolidaysData.length === 0) {
           setError(`No holidays found for ${currentYear}`);
         } else {
-          console.log(`✅ Successfully loaded ${allHolidaysData.length} holidays for ${currentYear}`);
+          console.log(`Successfully loaded ${allHolidaysData.length} holidays for ${currentYear}`);
         }
       } catch (err) {
-        console.error("❌ Critical error fetching holidays:", err);
+        console.error("Critical error fetching holidays:", err);
         setError("Failed to load holidays. Please try again.");
       } finally {
         setLoading(false);

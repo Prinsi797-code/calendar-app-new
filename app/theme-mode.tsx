@@ -33,15 +33,31 @@ export default function ThemeMode() {
   } | null>(null);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
+    const config = AdsManager.getBannerConfig('setting');
+    console.log('Time format screen banner config:', config);
     setBannerConfig(config);
   }, []);
 
+  // const handleBackPress = async () => {
+  //   await AdsManager.showBackButtonAd('theme-mode');
+  //   if (searchParams?.from === "/theme-mode") {
+  //     router.replace("/settings");
+  //   } else {
+  //     router.replace("/settings");
+  //   }
+  // };
+
   const handleBackPress = async () => {
-    await AdsManager.showBackButtonAd('theme-mode');
-    if (searchParams?.from === "/theme-mode") {
-      router.replace("/settings");
+    console.log('Attempting to show time format back ad...');
+    const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+
+    if (adShown) {
+      console.log('Time format back ad shown, navigating after ad closes');
+      setTimeout(() => {
+        router.replace("/settings");
+      }, 500);
     } else {
+      console.log('Time format back ad not shown, navigating immediately');
       router.replace("/settings");
     }
   };
@@ -62,7 +78,7 @@ export default function ThemeMode() {
   //     }
   //   }
   // };
-  
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
 

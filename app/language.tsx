@@ -19,6 +19,7 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 import AdsManager from '../services/adsManager';
 import OnboardingService from '../services/OnboardingService';
+import PurchaseManager from '../services/purchaseManager';
 
 const logError = (error: any, context?: string) => {
   console.error(context || 'Error:', error);
@@ -51,19 +52,38 @@ export default function Language() {
   const { from } = useLocalSearchParams();
   const [selectedLanguage, setSelectedLanguage] = useState('en');
   const [isFirstTime, setIsFirstTime] = useState(false);
+  const [isPremium, setIsPremium] = useState(false);
 
   const [bannerConfig, setBannerConfig] = useState<{
     show: boolean;
     id: string;
-    position: string;
   } | null>(null);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
-    setBannerConfig(config);
+    const checkPremium = async () => {
+      const premium = await PurchaseManager.isPremium();
+      setIsPremium(premium);
+    };
+    checkPremium();
   }, []);
 
-  // Selected language ko top me laane ke liye sorted list
+  // Load banner config based on whether user is first-time or returning
+  useEffect(() => {
+    const loadBannerConfig = async () => {
+      const completed = await OnboardingService.isOnboardingCompleted();
+
+      // First-time user → use language_screen config
+      // Returning user (from settings) → use setting_screen config
+      const configType = !completed ? 'language' : 'setting';
+      const config = AdsManager.getBannerConfig(configType);
+
+      console.log(`Language screen banner config (${configType}):`, config);
+      setBannerConfig(config);
+    };
+
+    loadBannerConfig();
+  }, []);
+
   const sortedLanguages = useMemo(() => {
     const selected = LANGUAGES.find(lang => lang.code === selectedLanguage);
     const others = LANGUAGES.filter(lang => lang.code !== selectedLanguage);
@@ -124,8 +144,16 @@ export default function Language() {
       await AsyncStorage.setItem('selectedLanguage', 'en');
       await OnboardingService.completeOnboarding();
 
-      await AdsManager.showInterstitialAd('language_to_home');
-      router.replace('/(tabs)');
+      console.log('Attempting to show language back ad (first time - language_screen)...');
+      const adShown = await AdsManager.showLanguageScreenInterstitialAd('back');
+
+      if (adShown) {
+        console.log('Language back ad shown, navigating after ad closes');
+        setTimeout(() => router.replace('/(tabs)'), 500);
+      } else {
+        console.log('Language back ad not shown, navigating immediately');
+        router.replace('/(tabs)');
+      }
     } catch (error) {
       logError(error, 'handleDefaultLanguageAndNavigate');
       await OnboardingService.completeOnboarding();
@@ -133,44 +161,7 @@ export default function Language() {
     }
   };
 
-  // const handleDone = async () => {
-  //   try {
-  //     console.log('Done pressed - Selected language:', selectedLanguage);
-  //     await i18n.changeLanguage(selectedLanguage);
-  //     await AsyncStorage.setItem('selectedLanguage', selectedLanguage);
-  //     console.log('Language saved to AsyncStorage');
-
-  //     await new Promise(resolve => setTimeout(resolve, 200));
-
-  //     if (isFirstTime) {
-  //       await OnboardingService.completeOnboarding();
-  //       console.log('✅ Onboarding completed - Home screen will now load');
-
-  //       await AdsManager.showInterstitialAd('language_to_home');
-  //       console.log('Navigating to home...');
-
-  //       // 🔥 Small delay to ensure drawer re-renders
-  //       await new Promise(resolve => setTimeout(resolve, 100));
-  //       router.replace('/(tabs)');
-  //     } else {
-  //       await AdsManager.showBackButtonAd('language');
-
-  //       if (from === "year-view") {
-  //         router.replace("/year-view");
-  //       } else {
-  //         router.replace("/");
-  //       }
-  //     }
-  //   } catch (error) {
-  //     logError(error, 'handleDone');
-  //     if (isFirstTime) {
-  //       await OnboardingService.completeOnboarding();
-  //       router.replace('/(tabs)');
-  //     } else {
-  //       router.back();
-  //     }
-  //   }
-  // };
+  // Done button
   const handleDone = async () => {
     try {
       console.log('Done pressed - Selected language:', selectedLanguage);
@@ -184,16 +175,36 @@ export default function Language() {
         await OnboardingService.completeOnboarding();
         console.log('Onboarding completed - Home screen will now load');
 
-        console.log('Navigating to home without ad...');
-        await new Promise(resolve => setTimeout(resolve, 100));
-        router.replace('/(tabs)');
-      } else {
-        await AdsManager.showInterstitialAd('language_to_home');
+        console.log('Attempting to show language save ad (first time - language_screen)...');
+        const adShown = await AdsManager.showLanguageScreenInterstitialAd('save');
 
-        if (from === "year-view") {
-          router.replace("/year-view");
+        if (adShown) {
+          console.log('Language save ad shown, navigating after ad closes');
+          setTimeout(() => router.replace('/(tabs)'), 500);
         } else {
-          router.replace("/");
+          console.log('Language save ad not shown, navigating immediately');
+          await new Promise(resolve => setTimeout(resolve, 100));
+          router.replace('/(tabs)');
+        }
+      } else {
+        // Returning user (from settings) → use setting_screen config
+        console.log('Attempting to show language save ad (returning user - setting_screen)...');
+        const adShown = await AdsManager.showSettingScreenInterstitialAd('save');
+
+        const navigateBack = () => {
+          if (from === "year-view") {
+            router.replace("/year-view");
+          } else {
+            router.replace("/");
+          }
+        };
+
+        if (adShown) {
+          console.log('Language save ad shown, navigating after ad closes');
+          setTimeout(navigateBack, 500);
+        } else {
+          console.log('Language save ad not shown, navigating immediately');
+          navigateBack();
         }
       }
     } catch (error) {
@@ -209,11 +220,33 @@ export default function Language() {
 
   const handleBackPress = async () => {
     if (!isFirstTime) {
-      await AdsManager.showBackButtonAd('language');
-      if (from === "year-view") {
-        router.replace("/year-view");
+      console.log('Back button pressed (returning user - setting_screen)');
+
+      // Show setting screen back ad
+      console.log('Attempting to show language back ad (returning user - setting_screen)...');
+      const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+
+      const navigateBack = () => {
+        if (from === "year-view") {
+          router.replace("/year-view");
+        } else {
+          router.replace("/");
+        }
+      };
+
+      const isPremium = await PurchaseManager.isPremium();
+
+      if (isPremium) {
+        console.log('👑 Premium user — skipping ad');
+        navigateBack();
       } else {
-        router.replace("/");
+        if (adShown) {
+          console.log('Language back ad shown, navigating after ad closes');
+          setTimeout(navigateBack, 500);
+        } else {
+          console.log('Language back ad not shown, navigating immediately');
+          navigateBack();
+        }
       }
     }
   };
@@ -254,7 +287,7 @@ export default function Language() {
                 <Text style={[styles.languageName, { color: colors.textPrimary }]}>
                   {t(language.name.split('(')[0])}
                   <Text style={styles.languageSubName}>
-                    ({language.name.split('(')[1]}
+                    ({language.name.split('(')[1]})
                   </Text>
                 </Text>
               </View>
@@ -269,11 +302,11 @@ export default function Language() {
         ))}
       </ScrollView>
 
-      {bannerConfig?.show && (
+      {bannerConfig?.show && !isPremium && (
         <View style={styles.stickyAdContainer}>
           <GAMBannerAd
             unitId={bannerConfig.id}
-            sizes={[BannerAdSize.BANNER]}
+            sizes={[BannerAdSize.MEDIUM_RECTANGLE]}
             requestOptions={{ requestNonPersonalizedAdsOnly: true }}
           />
         </View>

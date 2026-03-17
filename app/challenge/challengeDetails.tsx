@@ -21,6 +21,7 @@ import {
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import NotificationService from '../../services/NotificationService';
+import PurchaseManager from '../../services/purchaseManager'; // ✅ ADD
 
 interface Challenge {
   id: string;
@@ -41,6 +42,7 @@ export default function ChallengeDetailsScreen() {
   const { t } = useTranslation();
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [is24Hour, setIs24Hour] = useState(false);
+  const [isPremium, setIsPremium] = useState(false);
   const [bannerConfig, setBannerConfig] = useState<{
     show: boolean;
     id: string;
@@ -48,8 +50,16 @@ export default function ChallengeDetailsScreen() {
   } | null>(null);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
+    const config = AdsManager.getBannerConfig('event');
     setBannerConfig(config);
+  }, []);
+
+  useEffect(() => {
+    const checkPremium = async () => {
+      const premium = await PurchaseManager.isPremium();
+      setIsPremium(premium);
+    };
+    checkPremium();
   }, []);
 
   useEffect(() => {
@@ -199,10 +209,36 @@ export default function ChallengeDetailsScreen() {
     );
   };
 
+  // const handleBackPress = async () => {
+  //   if (searchParams?.from === "/challengeDetails") {
+  //     router.replace("/challenge");
+  //   } else {
+  //     router.replace("/challenge");
+  //   }
+  // };
+
   const handleBackPress = async () => {
-    if (searchParams?.from === "/challengeDetails") {
-      router.replace("/challenge");
-    } else {
+    try {
+      const isPremium = await PurchaseManager.isPremium();
+
+      if (isPremium) {
+        console.log('👑 Premium user — skipping cancel ad');
+        router.replace("/challenge");
+        return;
+      }
+
+      console.log('Challenge detail back pressed, attempting to show ad...');
+      const adShown = await AdsManager.showDetailScreenInterstitialAd('chalengedetailback');
+      if (adShown) {
+        console.log('Challenge detail back ad shown, navigating after ad closes');
+      }
+      if (searchParams?.from === "/challengeDetails") {
+        router.replace("/challenge");
+      } else {
+        router.replace("/challenge");
+      }
+    } catch (error) {
+      console.error("Error on back:", error);
       router.replace("/challenge");
     }
   };
@@ -361,7 +397,16 @@ export default function ChallengeDetailsScreen() {
           </View>
         </View> */}
       </ScrollView>
-      {bannerConfig?.show && (
+      {/* {bannerConfig?.show && (
+        <View style={styles.stickyAdContainer}>
+          <GAMBannerAd
+            unitId={bannerConfig.id}
+            sizes={[BannerAdSize.BANNER]}
+            requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+          />
+        </View>
+      )} */}
+      {bannerConfig?.show && !isPremium && (
         <View style={styles.stickyAdContainer}>
           <GAMBannerAd
             unitId={bannerConfig.id}

@@ -20,6 +20,7 @@ import {
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import NotificationService from '../../services/NotificationService';
+import PurchaseManager from '../../services/purchaseManager'; // ✅ ADD
 
 interface Memo {
     id: string;
@@ -38,6 +39,7 @@ export default function MemoDetailsScreen() {
     const { t } = useTranslation();
     const searchParams = useLocalSearchParams();
     const { colors } = useTheme();
+    const [isPremium, setIsPremium] = useState(false);
     const { width } = Dimensions.get('window');
 
     const [is24Hour, setIs24Hour] = useState(false);
@@ -48,7 +50,15 @@ export default function MemoDetailsScreen() {
     } | null>(null);
 
     useEffect(() => {
-        const config = AdsManager.getBannerConfig('home');
+        const checkPremium = async () => {
+            const premium = await PurchaseManager.isPremium();
+            setIsPremium(premium);
+        };
+        checkPremium();
+    }, []);
+
+    useEffect(() => {
+        const config = AdsManager.getBannerConfig('event');
         setBannerConfig(config);
     }, []);
 
@@ -145,10 +155,32 @@ export default function MemoDetailsScreen() {
         });
     };
 
+    // const handleBackPress = async () => {
+    //     if (searchParams?.from === "/memoDetails") {
+    //         router.replace("/memo");
+    //     } else {
+    //         router.replace("/memo");
+    //     }
+    // };
+
     const handleBackPress = async () => {
-        if (searchParams?.from === "/memoDetails") {
-            router.replace("/memo");
-        } else {
+        try {
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (isPremium) {
+                console.log('👑 Premium user — skipping cancel ad');
+                router.back();
+                return;
+            } else {
+                console.log('Memo detail back pressed, attempting to show ad...');
+                const adShown = await AdsManager.showDetailScreenInterstitialAd('memodetailback');
+                if (adShown) {
+                    console.log('Memo detail back ad shown, navigating after ad closes');
+                }
+                router.replace("/memo");
+            }
+        } catch (error) {
+            console.error("Back press error:", error);
             router.replace("/memo");
         }
     };
@@ -293,7 +325,16 @@ export default function MemoDetailsScreen() {
                     </TouchableOpacity>
                 ) : null}
             </ScrollView>
-            {bannerConfig?.show && (
+            {/* {bannerConfig?.show && (
+                <View style={styles.stickyAdContainer}>
+                    <GAMBannerAd
+                        unitId={bannerConfig.id}
+                        sizes={[BannerAdSize.BANNER]}
+                        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+                    />
+                </View>
+            )} */}
+            {bannerConfig?.show && !isPremium && (
                 <View style={styles.stickyAdContainer}>
                     <GAMBannerAd
                         unitId={bannerConfig.id}

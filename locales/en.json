@@ -399,6 +399,21 @@
 
     "pending_reminders_rescheduled": "Pending reminders have been rescheduled.",
 
+    "premium_features": "Remove ads and unlock premium features.",
+    "best_annual_deal": "best annual deal",
+    "per_month": "Per month",
+    "per_week": "Per Week",
+    "subscribe_button": "Subscribe Now",
+    "team_conditions": "Terms of Use",
+    "privacy": "Privacy Policy",
+    "processing_button": "Processing...",
+    "swift_plan": "Switch Plan",
+    "current_plan": "Current Plan ✓",
+
+    "premium_required": "Premium Required",
+    "premium_description": "This feature is availabe for Premium users only.",
+    "get_premium": "Get Premium",
+
     "countrys": {
         "afghanistan": "Afghanistan",
         "albania": "Albania",

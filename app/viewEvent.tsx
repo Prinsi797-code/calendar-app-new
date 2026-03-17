@@ -1,12 +1,18 @@
 import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+    BannerAdSize,
+    GAMBannerAd
+} from 'react-native-google-mobile-ads';
 import { useTheme } from '../contexts/ThemeContext';
 import { COUNTRIES } from '../data/countries';
+import AdsManager from '../services/adsManager';
 import NotificationService from '../services/NotificationService';
+import PurchaseManager from '../services/purchaseManager'; // ✅ ADD
 
 export default function ViewEventScreen() {
     const router = useRouter();
@@ -15,6 +21,19 @@ export default function ViewEventScreen() {
     const [is24Hour, setIs24Hour] = React.useState(false);
     const searchParams = useLocalSearchParams();
     const { t, i18n } = useTranslation();
+    const [isPremium, setIsPremium] = useState(false);
+    const [bannerConfig, setBannerConfig] = useState<{
+        show: number;
+        id: string;
+    } | null>(null);
+
+    useEffect(() => {
+        const checkPremium = async () => {
+            const premium = await PurchaseManager.isPremium();
+            setIsPremium(premium);
+        };
+        checkPremium();
+    }, []);
 
     const eventData = {
         id: params.eventId as string,
@@ -83,6 +102,11 @@ export default function ViewEventScreen() {
         };
         return repeatMap[repeat] || repeat;
     };
+
+    useEffect(() => {
+        const config = AdsManager.getBannerConfig('event');
+        setBannerConfig(config);
+    }, []);
 
     const handleEdit = () => {
         router.push({
@@ -171,6 +195,29 @@ export default function ViewEventScreen() {
     //         ]
     //     );
     // };
+    const handleCancel = async () => {
+        const isPremium = await PurchaseManager.isPremium();
+
+        if (isPremium) {
+            console.log('👑 Premium user — skipping cancel ad');
+            router.back();
+            return;
+        }
+
+        const adShown = await AdsManager.showDetailScreenInterstitialAd('eventdetailback');
+
+        if (adShown) {
+            setTimeout(() => {
+                // resetForm();
+                // router.setParams({ maintainView: 'true' });
+                router.back();
+            }, 500);
+        } else {
+            // resetForm();
+            // router.setParams({ maintainView: 'true' });
+            router.back();
+        }
+    };
     const handleDelete = () => {
         Alert.alert(
             t('delete_event_title') || 'Delete Event',
@@ -253,7 +300,8 @@ ${translatedCountryName ? `${t("country")}:- ${translatedCountryName}` : ""}`;
             {/* Header */}
             <View style={[styles.header, { backgroundColor: colors.background }]}>
                 <TouchableOpacity
-                    onPress={() => router.back()}
+                    onPress={handleCancel}
+                    // onPress={() => router.back()}
                     style={styles.backButton}
                 >
                     <Feather name="arrow-left" size={24} color={colors.textPrimary} />
@@ -401,6 +449,16 @@ ${translatedCountryName ? `${t("country")}:- ${translatedCountryName}` : ""}`;
                     </View>
                 )}
             </ScrollView>
+            {/* ✅ Premium user ko banner nahi dikhega */}
+            {bannerConfig?.show && !isPremium && (
+                <View style={styles.stickyAdContainer}>
+                    <GAMBannerAd
+                        unitId={bannerConfig.id}
+                        sizes={[BannerAdSize.BANNER]}
+                        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+                    />
+                </View>
+            )}
         </View>
     );
 }
@@ -409,6 +467,11 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         paddingTop: 10,
+    },
+    stickyAdContainer: {
+        bottom: 30,
+        width: '100%',
+        alignItems: 'center',
     },
     header: {
         flexDirection: 'row',

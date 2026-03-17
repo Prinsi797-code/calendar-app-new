@@ -5,6 +5,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from "react-i18next";
+import PurchaseManager from '../services/purchaseManager'; // ✅ ADD
+
 import {
     Keyboard,
     KeyboardAvoidingView,
@@ -51,6 +53,7 @@ export default function AddEventScreen() {
     const titleInputRef = useRef<TextInput>(null);
     const [isNoteFocused, setIsNoteFocused] = useState(false);
     const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
 
     useFocusEffect(
         useCallback(() => {
@@ -571,19 +574,34 @@ export default function AddEventScreen() {
                 color: '#0267FF',
             });
 
-            if (notificationIds.length > 0) {
-                const repeatMessage =
-                    formData.repeat === 'Everyday' || formData.repeat === 'everyday' ? 'Daily reminders set!' :
-                        formData.repeat === 'Every week' || formData.repeat === 'every_week' ? 'Weekly reminders set!' :
-                            formData.repeat === 'Every month' || formData.repeat === 'every_month' ? 'Monthly reminders set!' :
-                                formData.repeat === 'Every year' || formData.repeat === 'every_year' ? 'Yearly reminders set!' :
-                                    `${notificationIds.length} reminder(s) set!`;
+            // ✅ Premium check — premium user ko ad mat dikhao
+            const isPremium = await PurchaseManager.isPremium();
 
-                showToast(`${t("event_created") || "Event created!"} ${repeatMessage}`);
-                setTimeout(() => router.back());
+            const repeatMessage =
+                formData.repeat === 'Everyday' || formData.repeat === 'everyday' ? 'Daily reminders set!' :
+                    formData.repeat === 'Every week' || formData.repeat === 'every_week' ? 'Weekly reminders set!' :
+                        formData.repeat === 'Every month' || formData.repeat === 'every_month' ? 'Monthly reminders set!' :
+                            formData.repeat === 'Every year' || formData.repeat === 'every_year' ? 'Yearly reminders set!' :
+                                notificationIds.length > 0 ? `${notificationIds.length} reminder(s) set!` : '';
+
+            showToast(`${t("event_created") || "Event created!"}${repeatMessage ? ' ' + repeatMessage : ''}`);
+
+            if (isPremium) {
+                // ✅ Premium user — seedha navigate karo, no ads
+                console.log('👑 Premium user — skipping ad');
+                setTimeout(() => router.back(), 300);
             } else {
-                showToast(t("event_created") || "Event created!");
-                setTimeout(() => router.back());
+                // Free user — ad dikhao
+                console.log('🎬 Attempting to show event save ad...');
+                const adShown = await AdsManager.showEventScreenInterstitialAd('CreateEvent', 'save');
+
+                if (adShown) {
+                    console.log('✅ Event save ad shown, navigating after ad closes');
+                    setTimeout(() => router.back(), 500);
+                } else {
+                    console.log('⏭️ Event save ad not shown, navigating immediately');
+                    setTimeout(() => router.back(), 300);
+                }
             }
 
         } catch (error) {
@@ -592,11 +610,9 @@ export default function AddEventScreen() {
         }
     };
 
-    // Add this function to handle the modal close and retry:
     const handlePermissionModalClose = () => {
         setShowPermissionModal(false);
     };
-
 
     useEffect(() => {
         const currentDate = selectedDate ? new Date(String(selectedDate)) : new Date();
@@ -642,10 +658,35 @@ export default function AddEventScreen() {
     //     resetForm();
     //     router.back();
     // };
-    const handleCancel = () => {
-        resetForm();
-        router.setParams({ maintainView: 'true' });
-        router.back();
+    const handleCancel = async () => {
+        
+        const isPremium = await PurchaseManager.isPremium();
+
+        if (isPremium) {
+            console.log('👑 Premium user — skipping cancel ad');
+            resetForm();
+            router.setParams({ maintainView: 'true' });
+            router.back();
+            return;
+        }
+
+        // Free user — ad dikhao
+        console.log('🎬 Event cancelled, attempting to show ad...');
+        const adShown = await AdsManager.showEventScreenInterstitialAd('CreateEvent', 'back');
+
+        if (adShown) {
+            console.log('Event cancel ad shown, navigating after ad closes');
+            setTimeout(() => {
+                resetForm();
+                router.setParams({ maintainView: 'true' });
+                router.back();
+            }, 500);
+        } else {
+            console.log('Event cancel ad not shown, navigating immediately');
+            resetForm();
+            router.setParams({ maintainView: 'true' });
+            router.back();
+        }
     };
 
     const getRepeatDisplayText = (repeatValue: string) => {
@@ -909,17 +950,18 @@ export default function AddEventScreen() {
                             textAlignVertical="top"
                             multiline
                         />
+
+                        {bannerConfig?.show && (
+                            <View style={styles.stickyAdContainer}>
+                                <GAMBannerAd
+                                    unitId={bannerConfig.id}
+                                    sizes={[BannerAdSize.BANNER]}
+                                    requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+                                />
+                            </View>
+                        )}
                     </ScrollView>
-        
-                    {bannerConfig?.show && (
-                        <View style={styles.stickyAdContainer}>
-                            <GAMBannerAd
-                                unitId={bannerConfig.id}
-                                sizes={[BannerAdSize.BANNER]}
-                                requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-                            />
-                        </View>
-                    )}
+
                     <CustomToast
                         visible={toastVisible}
                         message={toastMessage}
@@ -1265,6 +1307,7 @@ const styles = StyleSheet.create({
     stickyAdContainer: {
         width: '100%',
         alignItems: 'center',
+        marginTop: 20,
     },
     reminderModalBox: {
         width: '90%',

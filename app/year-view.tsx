@@ -6,10 +6,6 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from '
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import {
-    BannerAdSize,
-    GAMBannerAd
-} from 'react-native-google-mobile-ads';
 import { useTheme } from '../contexts/ThemeContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -36,6 +32,11 @@ export default function YearView() {
     } | null>(null);
 
     const formatDate = (d) => (d < 10 ? `0${d}` : d);
+
+    useEffect(() => {
+        const config = AdsManager.getBannerConfig('setting');
+        setBannerConfig(config);
+    }, []);
 
     const getMonths = (lang) => {
         const localeMap = {
@@ -168,20 +169,20 @@ export default function YearView() {
 
     const handleDateBoxPress = async () => {
         const currentYear = new Date().getFullYear();
-        console.log('🔄 Resetting to current year:', currentYear);
+        console.log('Resetting to current year:', currentYear);
 
         setSelectedYear(currentYear);
         await saveYear(currentYear);
     };
 
     const handleYearChange = async (newYear: number) => {
-        console.log('📅 Changing year to:', newYear);
+        console.log('Changing year to:', newYear);
         setSelectedYear(newYear);
         await saveYear(newYear);
     };
 
     const handleMonthPress = (monthIndex: number) => {
-        console.log(`🗓️ Navigating to month ${monthIndex + 1} of year ${selectedYear}`);
+        console.log(`Navigating to month ${monthIndex + 1} of year ${selectedYear}`);
 
         const targetDate = `${selectedYear}-${String(monthIndex + 1).padStart(2, '0')}-01`;
 
@@ -198,7 +199,7 @@ export default function YearView() {
     };
 
     const handleDatePress = (monthIndex: number, day: number) => {
-        console.log(`📅 Navigating to ${selectedYear}-${monthIndex + 1}-${day}`);
+        console.log(`Navigating to ${selectedYear}-${monthIndex + 1}-${day}`);
 
         const targetDate = `${selectedYear}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
@@ -408,7 +409,7 @@ export default function YearView() {
                     </TouchableOpacity>
                 </View>
             </View>
-
+            
             <View
                 style={{ flex: 1 }}
                 {...panResponder.panHandlers}
@@ -436,20 +437,6 @@ export default function YearView() {
                     <Text style={styles.fabText}>+</Text>
                 </TouchableOpacity>
             </View>
-
-            {bannerConfig && bannerConfig.show && (
-                <View style={styles.stickyAdContainer}>
-                    <GAMBannerAd
-                        unitId={bannerConfig.id}
-                        sizes={[BannerAdSize.BANNER]}
-                        requestOptions={{
-                            requestNonPersonalizedAdsOnly: true,
-                        }}
-                        onAdLoaded={() => console.log("Home Banner Ad Loaded")}
-                        onAdFailedToLoad={(error) => console.log("Home Banner Ad Failed:", error)}
-                    />
-                </View>
-            )}
         </View>
     );
 }
@@ -507,20 +494,9 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     stickyAdContainer: {
-        position: 'absolute',
         bottom: 20,
-        left: 0,
-        marginTop: 6,
-        right: 0,
+        width: '100%',
         alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 5,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 5,
-        zIndex: 1000,
     },
     yearText: {
         fontSize: 20,

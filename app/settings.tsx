@@ -10,6 +10,7 @@ import {
 } from 'react-native-google-mobile-ads';
 import { useTheme } from '../contexts/ThemeContext';
 import AdsManager from '../services/adsManager';
+import PurchaseManager from '../services/purchaseManager';
 
 export default function Settings() {
   const router = useRouter();
@@ -23,16 +24,16 @@ export default function Settings() {
   } | null>(null);
 
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
+    const config = AdsManager.getBannerConfig('setting');
     setBannerConfig(config);
   }, []);
 
   const handleBackPress = async () => {
-    await AdsManager.showBackButtonAd('language');
+    console.log('Settings back button pressed');
 
     const isYearView = searchParams?.from === "year-view";
 
-    router.push({
+    const targetRoute = {
       pathname: isYearView ? "/year-view" : "/",
       params: isYearView
         ? {}
@@ -40,9 +41,24 @@ export default function Settings() {
           refresh: Date.now().toString(),
           resetToToday: 'true',
         },
-    });
-  };
+    };
 
+    const isPremium = await PurchaseManager.isPremium();
+
+    if (!isPremium) {
+      console.log('Attempting to show settings back ad...');
+      const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+
+      if (adShown) {
+        console.log('Settings back ad shown, navigating after ad closes');
+        setTimeout(() => router.push(targetRoute), 500);
+        return; 
+      }
+    }
+
+    console.log('Navigating immediately');
+    router.push(targetRoute);
+  };
   const handleNotifications = () => {
     router.push('/notificationmore');
   };

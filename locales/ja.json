@@ -380,6 +380,21 @@
     "memo_time": "リマインダーの時間は現在より5秒以上後である必要があります。",
     "enter_title": "日記のタイトルを入力してください",
     "pending_reminders_rescheduled": "保留中のリマインダーが再スケジュールされました。",
+
+    "premium_features": "広告を削除してプレミアム機能をアンロック。",
+    "best_annual_deal": "年間ベストプラン",
+    "per_month": "月額",
+    "per_week": "週額",
+    "subscribe_button": "今すぐ登録",
+    "team_conditions": "利用規約",
+    "privacy": "プライバシーポリシー",
+    "processing_button": "処理中...",
+    "swift_plan": "プランを変更",
+    "current_plan": "現在のプラン ✓",
+      "premium_required": "プレミアムが必要です",
+  "premium_description": "この機能はプレミアムユーザーのみ利用可能です。",
+  "get_premium": "プレミアムを入手",
+
     "countrys": {
         "afghanistan": "アフガニスタン",
         "albania": "アルバニア",

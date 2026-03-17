@@ -2,19 +2,19 @@
   "expo": {
     "name": "Smart Calendar 2026",
     "slug": "calendarapp",
-    "version": "1.0.1",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icons/logo.png",
-    "owner": "random789",
+    "owner": "epick123",
     "scheme": "calendarapp",
-    "buildNumber": "4",
+    "buildNumber": "2",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "displayName": "Smart Calendar 2026",
       "bundleIdentifier": "com.hevin.calendar2026",
-      "buildNumber": "54",
+      "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -65,7 +65,13 @@
         }
       ],
       "expo-secure-store",
-      "expo-localization"
+      "expo-localization",
+      "expo-iap",
+      "@react-native-community/datetimepicker",
+      "@sentry/react-native",
+      "expo-font",
+      "expo-image",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -74,7 +80,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "e9d55c75-4f33-490f-b15a-cdad78f33cdb"
+        "projectId": "65da0ba9-2c6c-4136-87c8-03a340efc559"
       }
     }
   }

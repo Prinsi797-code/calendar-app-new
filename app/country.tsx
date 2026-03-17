@@ -24,6 +24,7 @@ import { CustomToast } from '../components/CustomToast';
 import { useTheme } from '../contexts/ThemeContext';
 import { COUNTRIES } from "../data/countries";
 import AdsManager from '../services/adsManager';
+import PurchaseManager from '../services/purchaseManager'; // ✅ ADD
 
 export default function Country({ navigation }: any) {
   const router = useRouter();
@@ -40,12 +41,21 @@ export default function Country({ navigation }: any) {
   const [isConnected, setIsConnected] = useState(true);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [isPremium, setIsPremium] = useState(false);
 
   // Show toast function
   const showToast = (message: string) => {
     setToastMessage(message);
     setToastVisible(true);
   };
+
+  useEffect(() => {
+    const checkPremium = async () => {
+      const premium = await PurchaseManager.isPremium();
+      setIsPremium(premium);
+    };
+    checkPremium();
+  }, []);
 
   const checkNetworkStatus = async () => {
     try {
@@ -79,7 +89,6 @@ export default function Country({ navigation }: any) {
       const connected = await checkNetworkStatus();
 
       if (!connected && isConnected) {
-
         showToast(t("no_internet") || "No Internet Connection");
       }
     }, 3000);
@@ -111,11 +120,12 @@ export default function Country({ navigation }: any) {
   const [bannerConfig, setBannerConfig] = useState<{
     show: boolean;
     id: string;
-    position: string;
   } | null>(null);
 
+  // Load banner config from setting_screen (country uses setting_screen config)
   useEffect(() => {
-    const config = AdsManager.getBannerConfig('home');
+    const config = AdsManager.getBannerConfig('setting');
+    console.log('Country screen banner config:', config);
     setBannerConfig(config);
   }, []);
 
@@ -156,26 +166,40 @@ export default function Country({ navigation }: any) {
     }
   };
 
+  // Back button - uses setting_screen config
   const handleBackPress = async () => {
+    console.log('Country back button pressed');
+
     const from = searchParams?.from;
     const routeMap = {
       "year-view": "/year-view",
     };
 
-    router.push(
-      routeMap[from] || {
-        pathname: '/',
-        params: {
-          refresh: Date.now().toString(),
-          resetToToday: 'true',
-        },
+    const targetRoute = routeMap[from] || {
+      pathname: '/',
+      params: {
+        refresh: Date.now().toString(),
+        resetToToday: 'true',
+      },
+    };
+
+    // Show setting screen back ad
+    const hasNetwork = await checkNetworkStatus();
+    if (hasNetwork) {
+      console.log('Attempting to show country back ad...');
+      const adShown = await AdsManager.showSettingScreenInterstitialAd('back');
+
+      if (adShown) {
+        console.log('Country back ad shown, navigating after ad closes');
+        setTimeout(() => router.push(targetRoute), 500);
+      } else {
+        console.log('Country back ad not shown, navigating immediately');
+        router.push(targetRoute);
       }
-    );
-    InteractionManager.runAfterInteractions(async () => {
-      if (await checkNetworkStatus()) {
-        AdsManager.showBackButtonAd('countrys').catch(console.error);
-      }
-    });
+    } else {
+      console.log('No network, navigating without ad');
+      router.push(targetRoute);
+    }
   };
 
   const toggleSelect = (countryName: string) => {
@@ -194,16 +218,17 @@ export default function Country({ navigation }: any) {
     }
   };
 
+  // Save button - uses setting_screen config
   const saveCountries = async () => {
     if (isSaving) return;
-    
+
     if (selected.length === 0) {
       showToast(
         t("one_country_required") || "At least one country must be selected"
       );
       return;
     }
-    
+
     const hasNetwork = await checkNetworkStatus();
     if (!hasNetwork) {
       showToast(
@@ -212,7 +237,9 @@ export default function Country({ navigation }: any) {
       );
       return;
     }
+
     setIsSaving(true);
+
     try {
       const countriesToSave = JSON.stringify(selected);
 
@@ -226,22 +253,28 @@ export default function Country({ navigation }: any) {
       await Promise.race([savePromise, timeoutPromise]);
       console.log("Countries saved:", selected);
 
-      if (searchParams?.from === "year-view") {
-        router.push("/year-view");
-      } else {
-        router.push({
+      const targetRoute = searchParams?.from === "year-view"
+        ? "/year-view"
+        : {
           pathname: "/",
           params: {
             refresh: Date.now().toString(),
             resetToToday: "true",
           },
-        });
+        };
+
+      // Show setting screen save ad
+      console.log('🎬 Attempting to show country save ad...');
+      const adShown = await AdsManager.showSettingScreenInterstitialAd('save');
+
+      if (adShown) {
+        console.log('Country save ad shown, navigating after ad closes');
+        setTimeout(() => router.push(targetRoute), 500);
+      } else {
+        console.log('Country save ad not shown, navigating immediately');
+        router.push(targetRoute);
       }
-      InteractionManager.runAfterInteractions(async () => {
-        AdsManager.showInterstitialAd("splash_to_language").catch(
-          console.error
-        );
-      });
+
     } catch (error) {
       console.log("Error saving countries:", error);
       showToast(
@@ -346,7 +379,17 @@ export default function Country({ navigation }: any) {
         contentContainerStyle={{ paddingBottom: 60 }}
       />
 
-      {bannerConfig?.show && isConnected && (
+      {/* Show banner from setting_screen config */}
+      {/* {bannerConfig?.show && isConnected && (
+        <View style={styles.stickyAdContainer}>
+          <GAMBannerAd
+            unitId={bannerConfig.id}
+            sizes={[BannerAdSize.BANNER]}
+            requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+          />
+        </View>
+      )} */}
+      {bannerConfig?.show && isConnected && !isPremium && (
         <View style={styles.stickyAdContainer}>
           <GAMBannerAd
             unitId={bannerConfig.id}

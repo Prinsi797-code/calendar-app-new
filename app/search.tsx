@@ -304,21 +304,53 @@ export default function SearchScreen() {
     inputRef.current?.clear();
   };
 
-  const handleBackPress = () => {
-    setSearchQuery('');
+  // const handleBackPress = () => {
+  //   setSearchQuery('');
 
-    const today = new Date();
-    const todayString = today.toISOString().split('T')[0];
+  //   const today = new Date();
+  //   const todayString = today.toISOString().split('T')[0];
 
-    router.push({
-      pathname: '/',
-      params: {
-        refresh: Date.now().toString(),
-        resetToToday: 'true'
+  //   router.push({
+  //     pathname: '/',
+  //     params: {
+  //       refresh: Date.now().toString(),
+  //       resetToToday: 'true'
+  //     }
+  //   });
+  // };
+
+
+  const handleBackPress = async () => {
+    try {
+      setSearchQuery('');
+      console.log('Search back pressed, attempting to show ad...');
+      const adShown = await AdsManager.showEventScreenInterstitialAd('Search', 'back');
+      if (adShown) {
+        console.log('Search back ad shown, navigating after ad closes');
       }
-    });
-    // router.back();
+      const today = new Date();
+      const todayString = today.toISOString().split('T')[0];
+      router.push({
+        pathname: '/',
+        params: {
+          refresh: Date.now().toString(),
+          resetToToday: 'true'
+        }
+      });
+    } catch (error) {
+      console.error("Back press error:", error);
+
+      router.push({
+        pathname: '/',
+        params: {
+          refresh: Date.now().toString(),
+          resetToToday: 'true'
+        }
+      });
+    }
   };
+
+
 
   const groupedItems = groupItemsByDate();
 

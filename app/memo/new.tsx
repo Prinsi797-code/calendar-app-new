@@ -30,6 +30,7 @@ import { CustomToast } from '../../components/CustomToast';
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import NotificationService from '../../services/NotificationService';
+import PurchaseManager from '../../services/purchaseManager'; // ✅ ADD
 
 export default function NewMemoScreen() {
   const router = useRouter();
@@ -271,12 +272,10 @@ export default function NewMemoScreen() {
   const handleSave = async () => {
     if (!title.trim()) {
       showToast(t("memo_title") || "Please enter a title");
-      // Alert.alert('Error', 'Please enter a title');
       return;
     }
-    if (isSaving) {
-      return;
-    }
+    if (isSaving) return;
+
     if (reminderEnabled) {
       const reminderDateTime = combineDateTime(selectedDate, selectedTime);
       const now = new Date();
@@ -284,17 +283,25 @@ export default function NewMemoScreen() {
 
       if (timeDiff < 5) {
         showToast(t("memo_time") || "Reminder time must be at least 5 seconds in the future.");
-        // Alert.alert(
-        //   'Invalid Time',
-        //   'Reminder time must be at least 5 seconds in the future.',
-        //   [{ text: 'OK' }]
-        // );
         return;
       }
     }
     setIsSaving(true);
+
     try {
       await performSave();
+      const isPremium = await PurchaseManager.isPremium();
+      if (isPremium) {
+        console.log('👑 Premium user — skipping ad');
+      } else {
+        console.log('Attempting to show memo save ad...');
+        const adShown = await AdsManager.showEventScreenInterstitialAd('CreateMemo', 'save');
+        if (adShown) {
+          console.log('Memo save ad shown');
+        } else {
+          console.log('Ad not shown, navigating normally');
+        }
+      }
       router.replace({
         pathname: '/memo',
         params: { refresh: Date.now().toString() }
@@ -302,7 +309,6 @@ export default function NewMemoScreen() {
     } catch (error) {
       console.error('Save error:', error);
       showToast(t("memo_error") || "Failed to save memo");
-      // Alert.alert('Error', 'Failed to save memo');
       router.back();
     } finally {
       setIsSaving(false);
@@ -460,12 +466,32 @@ export default function NewMemoScreen() {
     setUrl('');
   };
 
-  const handleCancel = () => {
-    // resetForm();
-    // router.back();
-    if (searchParams?.from === "memo/new") {
-      router.replace("memo");
-    } else {
+  // const handleCancel = () => {
+  //   if (searchParams?.from === "memo/new") {
+  //     router.replace("memo");
+  //   } else {
+  //     router.replace("memo");
+  //   }
+  // };
+
+  const handleCancel = async () => {
+    try {
+      const isPremium = await PurchaseManager.isPremium();
+
+      if (isPremium) {
+        console.log('👑 Premium user — skipping cancel ad');
+        router.replace("/memo");
+        return;
+      } else {
+        console.log('🎬 Cancel pressed, attempting to show ad...');
+        const adShown = await AdsManager.showEventScreenInterstitialAd('CreateMemo', 'back');
+        if (adShown) {
+          console.log('Cancel ad shown, navigating after ad closes');
+        }
+        router.replace("memo");
+      }
+    } catch (error) {
+      console.error("Cancel error:", error);
       router.replace("memo");
     }
   };

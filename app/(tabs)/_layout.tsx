@@ -1,5 +1,4 @@
-import { Feather } from '@expo/vector-icons';
-import { Tabs, useNavigation } from 'expo-router';
+import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { useEffect, useState } from 'react';
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -9,24 +8,24 @@ import {
 } from 'react-native-google-mobile-ads';
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
-import OnboardingService from '../../services/OnboardingService'; // 🔥 ADD THIS
+import OnboardingService from '../../services/OnboardingService';
+import PurchaseManager from '../../services/purchaseManager';
 import { initializeI18n } from '../../utils/i18n';
 
 export default function TabLayout() {
   const { colors } = useTheme();
   const { t, i18n, ready } = useTranslation();
-  const navigation = useNavigation();
   const BANNER_HEIGHT = 70;
 
   const [bannerConfig, setBannerConfig] = useState<{
     show: boolean;
     id: string;
-    position: string;
   } | null>(null);
 
   const [isAdsReady, setIsAdsReady] = useState(false);
   const [isI18nReady, setIsI18nReady] = useState(false);
-  const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null); 
+  const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
+  const [isPremium, setIsPremium] = useState(false);
 
   useEffect(() => {
     const checkOnboarding = async () => {
@@ -37,11 +36,10 @@ export default function TabLayout() {
 
     checkOnboarding();
 
-    // Poll every 500ms to detect when onboarding completes
     const interval = setInterval(async () => {
       const completed = await OnboardingService.isOnboardingCompleted();
       if (completed && !onboardingComplete) {
-        console.log('✅ Tabs Layout - Onboarding just completed!');
+        console.log('Tabs Layout - Onboarding just completed!');
         setOnboardingComplete(completed);
         clearInterval(interval);
       }
@@ -66,7 +64,6 @@ export default function TabLayout() {
 
   useEffect(() => {
     if (!isI18nReady) return;
-
     console.log('🔍 i18n ready:', ready);
     console.log('🔍 Current language:', i18n.language);
     console.log('🔍 Translation test:', {
@@ -79,50 +76,47 @@ export default function TabLayout() {
 
   useEffect(() => {
     if (!isI18nReady) return;
-
     const onLanguageChanged = (lng: string) => {
       console.log('🌍 Language changed to:', lng);
     };
-
     i18n.on('languageChanged', onLanguageChanged);
-
     return () => {
       i18n.off('languageChanged', onLanguageChanged);
     };
   }, [i18n, isI18nReady]);
 
-  // Initialize ads
+  const checkPremiumStatus = async () => {
+    const premiumStatus = await PurchaseManager.isPremium();
+    console.log("👑 Premium status:", premiumStatus);
+    setIsPremium(premiumStatus);
+    if (premiumStatus) {
+      setBannerConfig(null);
+    }
+  };
+
   useEffect(() => {
     const initAds = async () => {
-      console.log('🚀 Initializing ads in tab layout...');
-      await AdsManager.initializeAds();
+      await checkPremiumStatus();
 
-      const config = AdsManager.getConfig();
-      console.log('📋 Config loaded:', config);
-      console.log('✅ Ads enabled:', AdsManager.isAdsEnabled());
+      const premiumStatus = await PurchaseManager.isPremium();
+      if (premiumStatus) {
+        console.log("✅ Premium user — ads skipped");
+        setIsAdsReady(true);
+        return;
+      }
 
-      setIsAdsReady(true);
+      if (!AdsManager.isConfigReady()) {
+        await AdsManager.initializeAds();
+      }
 
-      const bannerCfg = AdsManager.getBannerConfig('home');
+      const bannerCfg = AdsManager.getBannerConfig("main");
       setBannerConfig(bannerCfg);
+      setIsAdsReady(true);
     };
 
     initAds();
   }, []);
 
-  const handleTabPress = async (routeName: string) => {
-    if (!isAdsReady) {
-      console.log('⏭️ Ads not ready yet');
-      return;
-    }
-
-    console.log('🔍 Tab pressed:', routeName);
-    console.log('🔍 Ads enabled:', AdsManager.isAdsEnabled());
-    const result = await AdsManager.showSpaceAd(routeName);
-    console.log('🔍 Ad show result:', result);
-  };
-
-  // 🔥 NEW: Block tabs if onboarding not complete
   if (onboardingComplete === null) {
     return (
       <View style={{
@@ -144,11 +138,11 @@ export default function TabLayout() {
   }
 
   if (!onboardingComplete) {
-    console.log('🚫 Tabs Layout - Blocking tabs, onboarding not complete');
-    return null; // Don't render tabs
+    console.log('Tabs Layout - Blocking tabs, onboarding not complete');
+    return null;
   }
 
-  console.log('✅ Tabs Layout - Onboarding complete, rendering tabs');
+  console.log('Tabs Layout - Onboarding complete, rendering tabs');
 
   if (!ready || !isI18nReady) {
     return (
@@ -170,26 +164,23 @@ export default function TabLayout() {
     );
   }
 
+  const showBanner = !isPremium && bannerConfig?.show;
+
   return (
+
     <View style={{ flex: 1 }}>
-      <Tabs
+      {/* <Tabs
         screenOptions={{
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.textTertiary,
           headerShown: false,
           tabBarStyle: {
             backgroundColor: colors.background,
-            paddingBottom: BANNER_HEIGHT,
-            height: 60 + BANNER_HEIGHT,
+            paddingBottom: showBanner ? BANNER_HEIGHT : 0,
+            height: 70 + (showBanner ? BANNER_HEIGHT : 0),
             borderTopWidth: 0,
             elevation: 0,
             shadowOpacity: 0.5,
-          },
-        }}
-        screenListeners={{
-          tabPress: (e) => {
-            const routeName = e.target?.split('-')[0] || '';
-            handleTabPress(routeName);
           },
         }}
       >
@@ -248,13 +239,49 @@ export default function TabLayout() {
             ),
           }}
         />
-      </Tabs>
-      
-      {bannerConfig?.show && (
+      </Tabs> */}
+      <NativeTabs
+        appearance={{
+          backgroundColor: colors.isDark
+            ? 'rgb(28, 28, 30)'
+            : 'rgb(255, 255, 255)',
+          blurEffect: 'none',
+          shadowColor: 'transparent',
+          tabBarStyle: {
+            backgroundColor: colors.background,
+          }
+        }}
+      >
+        {/* Calendar */}
+        <NativeTabs.Trigger name="index">
+          <NativeTabs.Trigger.Icon sf={{ default: 'calendar', selected: 'calendar' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
+          <NativeTabs.Trigger.Label>{t("calendar")}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+
+        {/* Challenge */}
+        <NativeTabs.Trigger name="challenge">
+          <NativeTabs.Trigger.Icon sf={{ default: 'pencil', selected: 'pencil.circle.fill' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
+          <NativeTabs.Trigger.Label>{t("Challenge")}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+
+        {/* Memo */}
+        <NativeTabs.Trigger name="memo">
+          <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
+          <NativeTabs.Trigger.Label>{t("Memo")}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+
+        {/* Diary */}
+        <NativeTabs.Trigger name="diary">
+          <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
+          <NativeTabs.Trigger.Label>{t("Diary")}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+
+      {showBanner && (
         <View style={styles.stickyAdContainer}>
           <GAMBannerAd
-            unitId={bannerConfig.id}
-            sizes={[BannerAdSize.BANNER]}
+            unitId={bannerConfig!.id}
+            sizes={[BannerAdSize.ANCHORED_ADAPTIVE_BANNER]}
             requestOptions={{ requestNonPersonalizedAdsOnly: true }}
           />
         </View>

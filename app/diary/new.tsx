@@ -17,7 +17,7 @@ import {
     ToastAndroid,
     TouchableOpacity,
     View
-} from 'react-native'; // top पर import करें
+} from 'react-native';
 import {
     BannerAdSize,
     GAMBannerAd
@@ -26,6 +26,7 @@ import { CustomToast } from '../../components/CustomToast';
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import NotificationService from '../../services/NotificationService';
+import PurchaseManager from '../../services/purchaseManager'; // ✅ ADD
 
 const iconOptions = [
     '🧑‍💻', '📸', '🏃‍♂️', '🧘‍♂️', '🧑‍🍳', '🛌',
@@ -91,7 +92,7 @@ export default function NewDiaryScreen() {
                 setIs24Hour(systemUses24Hour);
 
             } catch (error) {
-                console.error('❌ Time format detection error:', error);
+                console.error('Time format detection error:', error);
                 setIs24Hour(false);
             }
         };
@@ -267,7 +268,26 @@ export default function NewDiaryScreen() {
             }
 
             await AsyncStorage.setItem('diarys', JSON.stringify(diarys));
-            router.back();
+
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (isPremium) {
+                console.log('👑 Premium user — skipping ad');
+            } else {
+                // Free user — ad dikhao
+                console.log('Attempting to show diary save ad...');
+                const adShown = await AdsManager.showEventScreenInterstitialAd('CreateDiary', 'save');
+                if (adShown) {
+                    console.log('Diary save ad shown');
+                } else {
+                    console.log('Ad not shown, navigating normally');
+                }
+            }
+            setTimeout(() => router.back(), 200);
+
+            // setTimeout(async () => {
+            //     await AdsManager.showSaveButtonAd();
+            // }, 800);
         } catch (error) {
             console.error('Error saving diary:', error);
             showToast(t("failed_diary") || "Failed to save diary");
@@ -345,15 +365,30 @@ export default function NewDiaryScreen() {
     };
 
     // const handleCancel = () => {
-    //     router.back();
+    //     if (searchParams?.from === "diary/new") {
+    //         router.replace("diary");
+    //     } else {
+    //         router.replace("diary");
+    //     }
     // };
 
-    const handleCancel = () => {
-        // resetForm();
-        // router.back();
-        if (searchParams?.from === "diary/new") {
-            router.replace("diary");
-        } else {
+    const handleCancel = async () => {
+        try {
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (isPremium) {
+                console.log('👑 Premium user — skipping ad');
+                router.replace("diary");
+            } else {
+                console.log('🎬 Diary cancel pressed, attempting to show ad...');
+                const adShown = await AdsManager.showEventScreenInterstitialAd('CreateDiary', 'back');
+                if (adShown) {
+                    console.log('Diary cancel ad shown, navigating after ad closes');
+                }
+                router.replace("diary");
+            }
+        } catch (error) {
+            console.error("Cancel error:", error);
             router.replace("diary");
         }
     };

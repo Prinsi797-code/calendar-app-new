@@ -1,5 +1,5 @@
 import { Colors } from '@/constants/theme';
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Localization from 'expo-localization';
@@ -31,6 +31,7 @@ import { CustomToast } from '../../components/CustomToast';
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import NotificationService from '../../services/NotificationService';
+import PurchaseManager from '../../services/purchaseManager'; // ✅ ADD
 
 const iconOptions = [
     '💪', '🗑️', '💣', '🎨', '☕', '🔧',
@@ -46,6 +47,7 @@ export default function NewChallengeScreen() {
     const [toastVisible, setToastVisible] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
     const params = useLocalSearchParams();
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
     const isEditMode = !!params.id;
 
     const getInitialReminderTime = () => {
@@ -58,7 +60,7 @@ export default function NewChallengeScreen() {
     const getInitialValues = () => {
         // If no title and icon in params, use defaults (Create your own scenario)
         const shouldUseDefaults = !params.title && !params.icon && !isEditMode;
-        
+
         return {
             title: shouldUseDefaults ? DEFAULT_TITLE : (params.title ? String(params.title) : DEFAULT_TITLE),
             icon: shouldUseDefaults ? DEFAULT_ICON : (params.icon ? String(params.icon) : DEFAULT_ICON),
@@ -193,18 +195,18 @@ export default function NewChallengeScreen() {
             // Reset to defaults when screen comes into focus from "Create your own"
             if (!isEditMode && from === 'challenge/create') {
                 const shouldUseDefaults = !params.title && !params.icon;
-                
+
                 if (shouldUseDefaults) {
                     const now = new Date();
                     const defaultReminder = new Date(now.getTime() + 10 * 60000);
-                    
+
                     setOriginalTitle(DEFAULT_TITLE);
                     setOriginalIcon(DEFAULT_ICON);
                     setOriginalRepeat('never');
                     setOriginalStartDate(now);
                     setOriginalEndDate(now);
                     setOriginalReminderTime(defaultReminder);
-                    
+
                     setTitle(DEFAULT_TITLE);
                     setSelectedIcon(DEFAULT_ICON);
                     setRepeat('never');
@@ -241,19 +243,19 @@ export default function NewChallengeScreen() {
         } else {
             // New challenge - check if coming from category or "Create your own"
             const shouldUseDefaults = !params.title && !params.icon;
-            
+
             if (shouldUseDefaults) {
                 // "Create your own" - use defaults
                 const now = new Date();
                 const defaultReminder = new Date(now.getTime() + 10 * 60000);
-                
+
                 setOriginalTitle(DEFAULT_TITLE);
                 setOriginalIcon(DEFAULT_ICON);
                 setOriginalRepeat('never');
                 setOriginalStartDate(now);
                 setOriginalEndDate(now);
                 setOriginalReminderTime(defaultReminder);
-                
+
                 setTitle(DEFAULT_TITLE);
                 setSelectedIcon(DEFAULT_ICON);
                 setRepeat('never');
@@ -354,33 +356,53 @@ export default function NewChallengeScreen() {
     };
 
     const handleSave = async () => {
-        if (!title.trim()) return showToast(t("challenge_title") || "Enter a challenge title");
-        if (endDate < startDate) return showToast(t("end_date") || "End date cannot be before start date");
+        if (!title.trim()) {
+            return showToast(t("challenge_title") || "Enter a challenge title");
+        }
+
+        if (endDate < startDate) {
+            return showToast(t("end_date") || "End date cannot be before start date");
+        }
+
         if (isSaving) return;
 
         const reminderDateTime = combineDateTime(startDate, reminderTime);
         const now = new Date();
         const timeDiff = (reminderDateTime.getTime() - now.getTime()) / 1000;
 
-        console.log('Reminder DateTime:', reminderDateTime.toISOString());
-        console.log('Current Time:', now.toISOString());
-        console.log('Time Difference (seconds):', timeDiff);
-
         if (repeat === 'never' && timeDiff < 5) {
-            showToast(t("invalid_reminder") || "Reminder time must be at least 5 seconds in the future");
-            return;
+            return showToast(
+                t("invalid_reminder") ||
+                "Reminder time must be at least 5 seconds in the future"
+            );
         }
-        setIsSaving(true);
 
         try {
+            setIsSaving(true);
+
+            // 👑 Check Premium only once
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (!isPremium) {
+                // ❌ Free user → show premium popup
+                setShowPremiumModal(true);
+                setIsSaving(false);
+                return;
+            }
+
+            // 👑 Premium user → Direct save (no ads)
+            console.log("Premium user — saving without ads");
+
             await performSave(reminderDateTime);
+
             router.replace({
                 pathname: "/challenge",
                 params: { refresh: Date.now().toString() }
             });
+
         } catch (error) {
-            console.error('Save error:', error);
-            Alert.alert('Error', 'Failed to save challenge');
+            console.error("Save error:", error);
+            Alert.alert("Error", "Failed to save challenge");
         } finally {
             setIsSaving(false);
         }
@@ -463,7 +485,7 @@ export default function NewChallengeScreen() {
                     `Challenge Reminder: ${title}`,
                     reminderDateTime,
                     repeat,
-                    selectedIcon 
+                    selectedIcon
                 );
 
                 if (newNotiId) {
@@ -515,10 +537,38 @@ export default function NewChallengeScreen() {
         return found ? found.label : repeat;
     };
 
+    // const handleBackPress = async () => {
+    //     try {
+    //         if (isEditMode) {
+    //             resetToOriginalValues();
+    //         }
+    //         router.replace("/challenge/create");
+    //     } catch (error) {
+    //         console.error("Error on back:", error);
+    //         router.replace("/challenge/create");
+    //     }
+    // };
+
     const handleBackPress = async () => {
         try {
             if (isEditMode) {
                 resetToOriginalValues();
+            }
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (isPremium) {
+                console.log('👑 Premium user — skipping cancel ad');
+                router.replace("/challenge/create");
+                return;
+            }
+
+            console.log('Event cancelled, attempting to show ad...');
+            const adShown = await AdsManager.showEventScreenInterstitialAd(
+                'CreateChalange',
+                'back'
+            );
+            if (adShown) {
+                console.log('Event cancel ad shown, navigating after ad closes');
             }
             router.replace("/challenge/create");
         } catch (error) {
@@ -526,6 +576,7 @@ export default function NewChallengeScreen() {
             router.replace("/challenge/create");
         }
     };
+
 
     return (
         <KeyboardAvoidingView
@@ -550,15 +601,22 @@ export default function NewChallengeScreen() {
 
                     <TouchableOpacity
                         onPress={handleSave}
-                        style={[styles.saveButton]}
+                        style={styles.saveButton}
                         disabled={isSaving}
                     >
                         {isSaving ? (
                             <ActivityIndicator size="small" color="#fff" />
                         ) : (
-                            <Text style={styles.saveText}>
-                                {isEditMode ? t('updated') : t('save')}
-                            </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+
+                                {/* Crown Icon */}
+                                <Ionicons name="diamond" size={16} color="#fff" style={{ marginRight: 6 }}/>
+                                {/* <Ionicons name="crown" size={16} color="#fff" style={{ marginRight: 6 }} /> */}
+
+                                <Text style={styles.saveText}>
+                                    {isEditMode ? t('updated') : t('save')}
+                                </Text>
+                            </View>
                         )}
                     </TouchableOpacity>
                 </View>
@@ -729,6 +787,62 @@ export default function NewChallengeScreen() {
                     </TouchableOpacity>
                 </Modal>
 
+                <Modal
+                    visible={showPremiumModal}
+                    transparent
+                    animationType="fade"
+                >
+                    <View style={{
+                        flex: 1,
+                        backgroundColor: 'rgba(0,0,0,0.5)',
+                        justifyContent: 'center',
+                        alignItems: 'center'
+                    }}>
+                        <View style={{
+                            width: '85%',
+                            backgroundColor: '#fff',
+                            borderRadius: 16,
+                            padding: 20,
+                            alignItems: 'center'
+                        }}>
+
+                            <Text style={{ fontSize: 20, fontWeight: 'bold', marginBottom: 10 }}>
+                                👑 Premium Required
+                            </Text>
+
+                            <Text style={{ textAlign: 'center', marginBottom: 20 }}>
+                                This feature is available for Premium users only.
+                            </Text>
+
+                            <TouchableOpacity
+                                style={{
+                                    backgroundColor: '#FF5252',
+                                    paddingVertical: 12,
+                                    paddingHorizontal: 25,
+                                    borderRadius: 10
+                                }}
+                                onPress={() => {
+                                    setShowPremiumModal(false);
+                                    router.push("/PremiumScreen");
+                                }}
+                            >
+                                <Text style={{ color: '#fff', fontWeight: 'bold' }}>
+                                    Get Premium
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={{ marginTop: 10 }}
+                                onPress={() => setShowPremiumModal(false)}
+                            >
+                                <Text style={{ color: 'gray' }}>
+                                    Cancel
+                                </Text>
+                            </TouchableOpacity>
+
+                        </View>
+                    </View>
+                </Modal>
                 {/* Start Date Picker Modal */}
                 <Modal
                     visible={showStartDatePicker}
@@ -871,7 +985,7 @@ export default function NewChallengeScreen() {
         </KeyboardAvoidingView>
     );
 }
-    
+
 const styles = StyleSheet.create({
     container: {
         flex: 1,

@@ -34,12 +34,17 @@ export default function ChallengeScreen() {
   const { theme, colors } = useTheme();
   const today = new Date();
   const formattedDate = today.toLocaleDateString('en-GB');
-  const params = useLocalSearchParams(); // ✅ Add this
+  const params = useLocalSearchParams(); 
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const { t } = useTranslation();
   const pulseAnim = useRef(new Animated.Value(0)).current;
+  const [bannerConfig, setBannerConfig] = useState<{
+    show: boolean;
+    id: string;
+    position: string;
+  } | null>(null);
 
   useEffect(() => {
     if (params.refresh) {
@@ -341,7 +346,7 @@ export default function ChallengeScreen() {
       </ScrollView>
 
       {!selectionMode && (
-        <View style={{ position: "absolute", right: 16, bottom: 80 }}>
+        <View style={{ position: "absolute", right: 25, bottom: 120 }}>
           <Animated.View
             style={[
               styles.pulseRing,
@@ -373,6 +378,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 60,
     paddingBottom: 10,
+  },
+  stickyAdContainer: {
+    bottom: 0,
+    marginTop: 20,
+    width: '100%',
+    alignItems: 'center',
   },
   selectionHeader: {
     flexDirection: 'row',

@@ -26,6 +26,7 @@ import { CustomToast } from '../components/CustomToast';
 import { useTheme } from '../contexts/ThemeContext';
 import AdsManager from '../services/adsManager';
 import NotificationService from '../services/NotificationService';
+import PurchaseManager from '../services/purchaseManager'; // ✅ ADD
 import { loadData, saveData } from '../utils/storage';
 
 export default function EditEventScreen() {
@@ -626,8 +627,27 @@ export default function EditEventScreen() {
                 showToast(`${t("event_update") || "Event updated!"}`);
             }
 
-            setTimeout(() => router.back(), 100);
+            // setTimeout(() => router.back(), 100);
 
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (isPremium) {
+                console.log('👑 Premium user — skipping cancel ad');
+                router.back();
+                return;
+            } else {
+
+                console.log('🎬 Attempting to show event save ad...');
+                const adShown = await AdsManager.showEventScreenInterstitialAd('EditEvent', 'save');
+
+                if (adShown) {
+                    console.log('Event save ad shown, navigating after ad closes');
+                    setTimeout(() => router.back(), 500);
+                } else {
+                    console.log('Event save ad not shown (disabled or frequency limit), navigating immediately');
+                    setTimeout(() => router.back(), 300);
+                }
+            }
         } catch (error) {
             console.error('Error updating event:', error);
             showToast(t("error_event_update") || "Failed to update event");
@@ -654,10 +674,34 @@ export default function EditEventScreen() {
         setTempReminders([...originalFormData.reminders]);
     };
 
-    const handleCancel = () => {
-        resetToOriginalValues();
-        router.back();
+    // const handleCancel = () => {
+    //     resetToOriginalValues();
+    //     router.back();
+    // };
+    const handleCancel = async () => {
+        const isPremium = await PurchaseManager.isPremium();
+
+        if (isPremium) {
+            console.log('👑 Premium user — skipping cancel ad');
+            router.back();
+            return;
+        }
+        console.log('🎬 Event cancelled, attempting to show ad...');
+        const adShown = await AdsManager.showEventScreenInterstitialAd('editEvent', 'back');
+
+        if (adShown) {
+            console.log('Event cancel ad shown, navigating after ad closes');
+            setTimeout(() => {
+                resetToOriginalValues();
+                router.back();
+            }, 500);
+        } else {
+            console.log('Event cancel ad not shown (disabled or frequency limit), navigating immediately');
+            resetToOriginalValues();
+            router.back();
+        }
     };
+
 
     const getRepeatDisplayText = (repeatValue: string) => {
         const mapping: { [key: string]: string } = {

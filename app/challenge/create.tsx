@@ -16,6 +16,7 @@ import {
 } from 'react-native-google-mobile-ads';
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
+import PurchaseManager from '../../services/purchaseManager'; // ✅ ADD
 
 interface CreateOption {
     id: string;
@@ -90,7 +91,7 @@ export default function CreateScreen() {
     const { theme, colors } = useTheme();
     const searchParams = useLocalSearchParams();
     const { t } = useTranslation();
-
+    const [isPremium, setIsPremium] = useState(false);
     const [bannerConfig, setBannerConfig] = useState<{
         show: boolean;
         id: string;
@@ -98,17 +99,23 @@ export default function CreateScreen() {
     } | null>(null);
 
     useEffect(() => {
+        const checkPremium = async () => {
+            const premium = await PurchaseManager.isPremium();
+            setIsPremium(premium);
+        };
+        checkPremium();
+    }, []);
+
+    useEffect(() => {
         const config = AdsManager.getBannerConfig('home');
         setBannerConfig(config);
     }, []);
 
     const handleCreateOption = (optionId: string) => {
-        // Navigate without any title or icon params to use defaults
         router.push({
             pathname: '/challenge/new',
             params: {
                 type: optionId,
-                // Don't pass title or icon - let new.tsx use its defaults
                 from: 'challenge/create'
             }
         });
@@ -130,10 +137,37 @@ export default function CreateScreen() {
         }
     };
 
+    // const handleBackPress = async () => {
+    //     if (searchParams?.from === "challenge/create") {
+    //         router.replace("/challenge");
+    //     } else {
+    //         router.replace("/challenge");
+    //     }
+    // };
+
     const handleBackPress = async () => {
-        if (searchParams?.from === "challenge/create") {
-            router.replace("/challenge");
-        } else {
+        try {
+            // ✅ Premium check
+            const isPremium = await PurchaseManager.isPremium();
+
+            if (!isPremium) {
+                // Free user — ad dikhao
+                console.log('Challenge detail back pressed, attempting to show ad...');
+                const adShown = await AdsManager.showDetailScreenInterstitialAd('chalengedetailback');
+                if (adShown) {
+                    console.log('👑 Challenge detail back ad shown, navigating after ad closes');
+                }
+            } else {
+                console.log('👑 Premium user — skipping ad');
+            }
+
+            if (searchParams?.from === "challenge/create") {
+                router.replace("/challenge");
+            } else {
+                router.replace("/challenge");
+            }
+        } catch (error) {
+            console.error("Error on back:", error);
             router.replace("/challenge");
         }
     };
@@ -208,7 +242,16 @@ export default function CreateScreen() {
                     ))}
                 </View>
             </ScrollView>
-            {bannerConfig?.show && (
+            {/* {bannerConfig?.show && (
+                <View style={styles.stickyAdContainer}>
+                    <GAMBannerAd
+                        unitId={bannerConfig.id}
+                        sizes={[BannerAdSize.BANNER]}
+                        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+                    />
+                </View>
+            )} */}
+            {bannerConfig?.show && !isPremium && (
                 <View style={styles.stickyAdContainer}>
                     <GAMBannerAd
                         unitId={bannerConfig.id}
