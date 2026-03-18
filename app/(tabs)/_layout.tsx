@@ -1,11 +1,13 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+// import { Tabs } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import {
-  BannerAdSize,
-  GAMBannerAd
-} from 'react-native-google-mobile-ads';
+// import {
+//   BannerAdSize,
+//   GAMBannerAd
+// } from 'react-native-google-mobile-ads';
 import { useTheme } from '../../contexts/ThemeContext';
 import AdsManager from '../../services/adsManager';
 import OnboardingService from '../../services/OnboardingService';
@@ -168,8 +170,8 @@ export default function TabLayout() {
 
   return (
 
-    <View style={{ flex: 1 }}>
-      {/* <Tabs
+    <View style={{ flex: 1}}>
+      <Tabs
         screenOptions={{
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.textTertiary,
@@ -239,41 +241,58 @@ export default function TabLayout() {
             ),
           }}
         />
-      </Tabs> */}
-      <NativeTabs
-        appearance={{
-          backgroundColor: colors.isDark
-            ? 'rgb(28, 28, 30)'
-            : 'rgb(255, 255, 255)',
-          blurEffect: 'none',
-          shadowColor: 'transparent',
-          tabBarStyle: {
-            backgroundColor: colors.background,
-          }
-        }}
+      </Tabs>
+    </View> 
+
+      /* <NativeTabs
+        tintColor={colors.primary}
+        unselectedItemTintColor={colors.primary} 
+        barTintColor="#ffffff"
+        backgroundColor="#ffffff"
+        translucent={false}
       >
-        {/* Calendar */}
         <NativeTabs.Trigger name="index">
-          <NativeTabs.Trigger.Icon sf={{ default: 'calendar', selected: 'calendar' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
-          <NativeTabs.Trigger.Label>{t("calendar")}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'calendar', selected: 'calendar' }}
+            color={colors.primary}
+            selectedColor={colors.primary}
+          />
+          <NativeTabs.Trigger.Label style={{ color: colors.primary }}>
+            {t("calendar")}
+          </NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
-        {/* Challenge */}
         <NativeTabs.Trigger name="challenge">
-          <NativeTabs.Trigger.Icon sf={{ default: 'pencil', selected: 'pencil.circle.fill' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
-          <NativeTabs.Trigger.Label>{t("Challenge")}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'pencil.circle', selected: 'pencil.circle' }}
+            color={colors.primary}
+            selectedColor={colors.primary}
+          />
+          <NativeTabs.Trigger.Label style={{ color: colors.primary }}>
+            {t("Challenge")}
+          </NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
-        {/* Memo */}
         <NativeTabs.Trigger name="memo">
-          <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
-          <NativeTabs.Trigger.Label>{t("Memo")}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'doc.text', selected: 'doc.text' }}
+            color={colors.primary}
+            selectedColor={colors.primary}
+          />
+          <NativeTabs.Trigger.Label style={{ color: colors.primary }}>
+            {t("Memo")}
+          </NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
-        {/* Diary */}
         <NativeTabs.Trigger name="diary">
-          <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} selectedColor={colors.primary} tintColor={colors.textTertiary} />
-          <NativeTabs.Trigger.Label>{t("Diary")}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'book', selected: 'book' }}
+            color={colors.primary}
+            selectedColor={colors.primary}
+          />
+          <NativeTabs.Trigger.Label style={{ color: colors.primary }}>
+            {t("Diary")}
+          </NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
 
@@ -286,15 +305,15 @@ export default function TabLayout() {
           />
         </View>
       )}
-    </View>
+    </View> */ 
   );
-}
+  }
 
-const styles = StyleSheet.create({
-  stickyAdContainer: {
-    position: 'absolute',
-    bottom: 20,
-    width: '100%',
-    alignItems: 'center',
-  },
-});
+  const styles = StyleSheet.create({
+    stickyAdContainer: {
+      position: 'absolute',
+      bottom: 20,
+      width: '100%',
+      alignItems: 'center',
+    },
+  });
